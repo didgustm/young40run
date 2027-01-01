@@ -3,35 +3,2638 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <title>young40run</title>
+  <title>영포티런 - 성수동 8비트 GBC</title>
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; overscroll-behavior: none; }
+    :root {
+      /* Seongsu-dong Retro Pixel Art Palette */
+      --bg-dark: #1e1b24;        /* 전체 배경/아웃라인 */
+      --seongsu-brick: #8b4a3c;  /* 건물/벽 */
+      --asphalt: #4a4e54;        /* 바닥/길 */
+      --asphalt-shadow: #2d3036; /* 그림자 */
+      --hero-young40: #e8b84b;   /* 주인공 영포티 */
+      --inspector-cool: #f2f2f7; /* 1020 검열관 */
+      --danger-neon: #ff2a6d;    /* 검열관 시야각/위험 */
+      --popup-cyan: #05d9e8;     /* 팝업스토어 목표/성공 */
+      --text-retro: #f4efe6;     /* 기본 텍스트 */
+
+      /* Semantic aliases mapped to the retro palette */
+      --bg-outer: var(--bg-dark);
+      --bg-app: var(--asphalt-shadow);
+      --bg-box: var(--bg-dark);
+      --ink: var(--text-retro);
+      --ink-muted: #c5beb2;
+      --line: var(--seongsu-brick);
+      --line-soft: var(--asphalt);
+
+      /* Strictly 4 status colors */
+      --safe: var(--popup-cyan);
+      --warn: var(--hero-young40);
+      --danger: var(--danger-neon);
+      --awaken: #c084fc;
+    }
+
+    canvas, img {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+      overscroll-behavior: none;
+    }
+
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #111;
-      color: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      background: var(--bg-outer);
+      color: var(--ink);
       display: flex;
       align-items: center;
       justify-content: center;
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
+      overflow: hidden;
     }
+
+    button {
+      font-family: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
     #game {
       width: 100%;
       max-width: 480px;
+      min-width: 320px;
       height: 100dvh;
       position: relative;
       overflow: hidden;
+      background: var(--bg-app);
+      border-left: 1px dashed var(--seongsu-brick);
+      border-right: 1px dashed var(--seongsu-brick);
+      display: flex;
+      flex-direction: column;
+      padding: max(6px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)) 8px;
+      gap: 6px;
+    }
+
+    /* Phase accents applied to #game */
+    #game[data-phase="safe"] { --status: var(--safe); }
+    #game[data-phase="warn"] { --status: var(--warn); }
+    #game[data-phase="danger"] { --status: var(--danger); }
+    #game[data-phase="awaken"] { --status: var(--awaken); }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-box);
+      padding: 4px 8px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .brand-title {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-sub {
+      font-size: 10px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-sound {
+      min-height: 44px;
+      min-width: 74px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-app);
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .btn-sound[aria-pressed="false"] {
+      border-style: dashed;
+      color: var(--ink-muted);
+    }
+
+    /* Compact Metrics HUD */
+    .hud {
+      border: 1px solid var(--line);
+      background: var(--bg-box);
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .hud-label {
+      color: var(--ink-muted);
+      font-size: 10px;
+    }
+
+    .hud-value {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .meter-track {
+      height: 8px;
+      width: 100%;
+      border: 1px solid var(--line);
+      background: var(--bg-app);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--popup-cyan);
+      transition: width 60ms linear;
+    }
+
+    .meter-fill.aggro {
+      background: var(--status);
+    }
+
+    .status-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      border: 2px solid var(--status);
+      background: var(--bg-box);
+      padding: 4px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      color: var(--bg-dark);
+      background: var(--status);
+      font-size: 10px;
+      letter-spacing: 0.05em;
+      flex-shrink: 0;
+    }
+
+    .status-msg {
+      color: var(--status);
+      text-align: right;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    /* Main GBC Top-Down Stage */
+    .stage {
+      flex: 1;
+      min-height: 0;
+      border: 2px solid var(--seongsu-brick);
+      background: var(--asphalt);
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    #game[data-phase="danger"] .stage {
+      border-color: var(--danger);
+    }
+
+    #game[data-phase="warn"] .stage {
+      border-color: var(--warn);
+    }
+
+    #game[data-phase="awaken"] .stage {
+      border-color: var(--awaken);
+    }
+
+    .stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      display: block;
+      pointer-events: none;
+    }
+
+    /* Compact Translucent In-Stage Top Overlay */
+    .stage-overlay-top {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      z-index: 3;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stage-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: rgba(30, 27, 36, 0.78);
+      border: 1px solid var(--seongsu-brick);
+      padding: 4px 6px;
+      font-size: 10px;
+    }
+
+    .goal-remain {
+      color: var(--popup-cyan);
+      font-weight: 800;
+    }
+
+    .inspector-badge {
+      color: var(--inspector-cool);
+      font-weight: 700;
+    }
+
+    .stage-timer {
+      color: var(--status);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .scan-mini-wrap {
+      background: rgba(30, 27, 36, 0.76);
+      border: 1px solid var(--asphalt-shadow);
+      padding: 3px 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .scan-bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--status);
+    }
+
+    .scan-track {
+      height: 5px;
+      border: 1px solid var(--status);
+      background: var(--asphalt-shadow);
+    }
+
+    .scan-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--status);
+    }
+
+    .equip-hud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+
+    .item-chip {
+      border: 1px solid var(--hero-young40);
+      background: rgba(30, 27, 36, 0.82);
+      color: var(--text-retro);
+      padding: 1px 5px;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .item-chip.empty {
+      border-style: dashed;
+      border-color: var(--asphalt);
+      color: var(--ink-muted);
+      font-weight: 400;
+    }
+
+    /* Awaken Banner floating over stage */
+    .awaken-banner {
+      display: none;
+      position: absolute;
+      top: 94px;
+      left: 12px;
+      right: 12px;
+      z-index: 4;
+      pointer-events: none;
+      border: 2px solid var(--bg-dark);
+      background: rgba(192, 132, 252, 0.94);
+      color: var(--bg-dark);
+      text-align: center;
+      padding: 6px;
+      box-shadow: 3px 3px 0 var(--bg-dark);
+    }
+
+    #game[data-phase="awaken"] .awaken-banner {
+      display: block;
+    }
+
+    .awaken-shout {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+
+    .awaken-sub {
+      font-size: 10px;
+      font-weight: 700;
+      margin-top: 1px;
+    }
+
+    /* Left-Bottom Transparent Virtual Joystick */
+    .joystick-zone {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      z-index: 5;
+      background: rgba(30, 27, 36, 0.34);
+      border: 2px solid rgba(244, 239, 230, 0.45);
+      box-shadow: inset 0 0 0 2px rgba(30, 27, 36, 0.35);
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .joystick-zone.active {
+      background: rgba(30, 27, 36, 0.48);
+      border-color: var(--hero-young40);
+    }
+
+    .joy-arrow {
+      position: absolute;
+      font-size: 10px;
+      color: rgba(244, 239, 230, 0.52);
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    .joy-arrow.up { top: 8px; left: 50%; transform: translateX(-50%); }
+    .joy-arrow.down { bottom: 8px; left: 50%; transform: translateX(-50%); }
+    .joy-arrow.left { left: 9px; top: 50%; transform: translateY(-50%); }
+    .joy-arrow.right { right: 9px; top: 50%; transform: translateY(-50%); }
+
+    .joystick-knob {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(232, 184, 75, 0.72);
+      border: 2px solid rgba(30, 27, 36, 0.9);
+      box-shadow: 0 2px 0 rgba(30, 27, 36, 0.75);
+      pointer-events: none;
+      transform: translate(0px, 0px);
+      will-change: transform;
+    }
+
+    .joystick-zone.active .joystick-knob {
+      background: rgba(232, 184, 75, 0.92);
+    }
+
+    /* Right-Bottom Translucent Long-Padding Hide Button */
+    .hide-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 20px;
+      width: 88px;
+      height: 88px;
+      min-height: 44px;
+      border-radius: 50%;
+      z-index: 5;
+      border: 2px solid rgba(244, 239, 230, 0.65);
+      background: rgba(30, 27, 36, 0.58);
+      color: var(--text-retro);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      text-align: center;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      box-shadow: 2px 2px 0 rgba(30, 27, 36, 0.85);
+    }
+
+    .hide-btn .btn-main {
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .hide-btn .btn-sub {
+      font-size: 9px;
+      color: var(--ink-muted);
+    }
+
+    .hide-btn.holding {
+      border-color: var(--popup-cyan);
+      background: rgba(5, 217, 232, 0.88);
+      color: var(--bg-dark);
+    }
+
+    .hide-btn.holding .btn-sub {
+      color: var(--bg-dark);
+    }
+
+    #game[data-phase="danger"] .hide-btn:not(.holding) {
+      border-color: var(--danger-neon);
+      background: rgba(255, 42, 109, 0.34);
+      color: var(--text-retro);
+      box-shadow: 0 0 0 3px rgba(255, 42, 109, 0.45);
+    }
+
+    /* Footer log line */
+    .log-line {
+      font-size: 10px;
+      color: var(--ink-muted);
+      text-align: center;
+      min-height: 15px;
+      line-height: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(30, 27, 36, 0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 20;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      border: 2px solid var(--seongsu-brick);
+      background: var(--asphalt-shadow);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 92%;
+      overflow-y: auto;
+      box-shadow: 4px 4px 0 var(--bg-dark);
+    }
+
+    .modal-tag {
+      font-size: 10px;
+      color: var(--ink-muted);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .modal-title.danger { color: var(--danger); }
+    .modal-title.safe { color: var(--safe); }
+    .modal-title.awaken { color: var(--awaken); }
+
+    .modal-desc {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+
+    .rule-list {
+      border: 1px dashed var(--seongsu-brick);
+      background: var(--bg-dark);
+      padding: 8px;
+      font-size: 11px;
+      line-height: 1.65;
+      list-style: none;
+    }
+
+    .choice-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      width: 100%;
+      min-height: 52px;
+      padding: 8px 10px;
+      border: 1px solid var(--seongsu-brick);
+      background: var(--bg-dark);
+      color: var(--text-retro);
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .choice-btn:active {
+      background: var(--hero-young40);
+      color: var(--bg-dark);
+    }
+
+    .choice-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .choice-slot {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 5px;
+      background: var(--asphalt-shadow);
+      border: 1px solid var(--seongsu-brick);
+      color: var(--popup-cyan);
+      flex-shrink: 0;
+    }
+
+    .choice-name {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .choice-bonus {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--hero-young40);
+      flex-shrink: 0;
+    }
+
+    .choice-btn:active .choice-bonus,
+    .choice-btn:active .choice-slot {
+      color: var(--bg-dark);
+      border-color: var(--bg-dark);
+    }
+
+    .primary-btn {
+      width: 100%;
+      min-height: 48px;
+      border: 2px solid var(--popup-cyan);
+      background: var(--popup-cyan);
+      color: var(--bg-dark);
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      min-height: 44px;
+      border: 1px dashed var(--seongsu-brick);
+      background: var(--bg-dark);
+      color: var(--text-retro);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .stat-table {
+      border: 1px dashed var(--seongsu-brick);
+      background: var(--bg-dark);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stat-row strong {
+      font-variant-numeric: tabular-nums;
     }
   </style>
 </head>
 <body>
-  <main id="game">
-    <!-- 게임 본체: 티켓 001-flow-only.md 기준으로 구현 -->
+  <main id="game" data-state="start" data-phase="safe">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">영포티런 [8-BIT GBC]</div>
+        <div class="brand-sub" id="recordSummary">BEST 0.0m | CLEAR 0</div>
+      </div>
+      <button type="button" id="soundBtn" class="btn-sound" aria-pressed="true">SFX: ON</button>
+    </header>
+
+    <section class="hud" aria-label="진행 정보">
+      <div class="hud-row">
+        <span class="hud-label">DISTANCE</span>
+        <span class="hud-value" id="distText">0.0m / 100.0m</span>
+      </div>
+      <div class="meter-track" aria-hidden="true">
+        <div class="meter-fill" id="distBar"></div>
+      </div>
+      <div class="hud-row">
+        <span class="hud-label">AGGRO (100% = 각성)</span>
+        <span class="hud-value" id="aggroText">0.0%</span>
+      </div>
+      <div class="meter-track" aria-hidden="true">
+        <div class="meter-fill aggro" id="aggroBar"></div>
+      </div>
+    </section>
+
+    <div class="status-strip" role="status" aria-live="polite">
+      <span class="status-pill" id="phasePill">SAFE</span>
+      <span class="status-msg" id="phaseMsg">대기 중</span>
+    </div>
+
+    <section class="stage" id="stage" aria-label="성수동 8비트 골목 스테이지">
+      <canvas id="gameCanvas" class="stage-canvas" aria-hidden="true"></canvas>
+
+      <div class="stage-overlay-top">
+        <div class="stage-meta-row">
+          <span class="goal-remain" id="goalRemain">POPUP 100.0m</span>
+          <span class="inspector-badge" id="inspectorCount">검열관 1 / 3명</span>
+          <span class="stage-timer" id="stageTimer">0.0s</span>
+        </div>
+        <div class="scan-mini-wrap">
+          <div class="scan-bar-meta">
+            <span id="scanLabel">NEXT PHASE IN</span>
+            <span id="scanTime">0.0s</span>
+          </div>
+          <div class="scan-track" aria-hidden="true">
+            <div class="scan-fill" id="scanFill"></div>
+          </div>
+        </div>
+        <div class="equip-hud" id="playerChips">
+          <span class="item-chip empty">[착장: 기본]</span>
+        </div>
+      </div>
+
+      <div class="awaken-banner" id="awakenBanner" aria-live="assertive">
+        <div class="awaken-shout">내돈내산이야!!</div>
+        <div class="awaken-sub" id="awakenRemain">무적 각성 | 고속 질주 | 5.0s</div>
+      </div>
+
+      <!-- Mobile Left-Bottom Transparent Virtual Joystick -->
+      <div id="joystickZone" class="joystick-zone" role="application" aria-label="4방향 가상 조이스틱">
+        <span class="joy-arrow up">▲</span>
+        <span class="joy-arrow down">▼</span>
+        <span class="joy-arrow left">◄</span>
+        <span class="joy-arrow right">►</span>
+        <div id="joystickKnob" class="joystick-knob"></div>
+      </div>
+
+      <!-- Mobile Right-Bottom Long-Padding Hide Button -->
+      <button type="button" id="holdBtn" class="hide-btn" aria-label="롱패딩 숨기 홀드">
+        <span class="btn-main">롱패딩<br />숨기</span>
+        <span class="btn-sub" id="holdBtnSub">HOLD / SPC</span>
+      </button>
+    </section>
+
+    <div class="log-line" id="logLine">조이스틱 또는 방향키/WASD로 100m 팝업까지 이동하세요.</div>
+
+    <!-- Start Modal -->
+    <div class="modal-backdrop open" id="startModal" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+      <div class="modal-box">
+        <div class="modal-tag">[SEONGSU 8-BIT GBC]</div>
+        <h1 class="modal-title" id="startTitle">영포티런</h1>
+        <p class="modal-desc">1020 검열관의 시선을 피해 성수동 100m 팝업스토어에 입성하세요.</p>
+        <ul class="rule-list">
+          <li>- 이동(PC): 방향키 또는 WASD 4방향 자유 이동</li>
+          <li>- 이동(모바일): 좌측 하단 투명 가상 조이스틱</li>
+          <li>- 숨기: DANGER 시 Space 또는 우측 [롱패딩 숨기] 홀드</li>
+          <li>- 검열관: 0~35m(1명) / 36~69m(2명) / 70~100m(3명)</li>
+          <li>- 검열 통과: 모자·상의·신발 3지선다 장착(어그로↑)</li>
+          <li>- 어그로 100%: "내돈내산이야!!" (5초 무적 질주)</li>
+        </ul>
+        <div class="stat-table">
+          <div class="stat-row"><span>최고 거리</span><strong id="startBest">0.0m</strong></div>
+          <div class="stat-row"><span>클리어 횟수</span><strong id="startClears">0회</strong></div>
+        </div>
+        <button type="button" id="startBtn" class="primary-btn">시작하기</button>
+      </div>
+    </div>
+
+    <!-- Choice Modal (after passing inspection) -->
+    <div class="modal-backdrop" id="choiceModal" role="dialog" aria-modal="true" aria-labelledby="choiceTitle">
+      <div class="modal-box">
+        <div class="modal-tag">[INSPECTION PASSED]</div>
+        <h2 class="modal-title safe" id="choiceTitle">검열 통과! 착장 아이템 선택</h2>
+        <p class="modal-desc">모자·상의·신발을 장착하면 캐릭터에 반영되고 어그로가 빨라져 100% 각성("내돈내산이야!!")에 도달합니다.</p>
+        <div class="choice-list" id="choiceList"></div>
+        <button type="button" id="passBtn" class="secondary-btn">패스 (장착 안 함)</button>
+      </div>
+    </div>
+
+    <!-- Result Modal (caught / clear) -->
+    <div class="modal-backdrop" id="resultModal" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+      <div class="modal-box">
+        <div class="modal-tag" id="resultTag">[RESULT]</div>
+        <h2 class="modal-title" id="resultTitle">결과</h2>
+        <p class="modal-desc" id="resultDesc"></p>
+        <div class="stat-table">
+          <div class="stat-row"><span>도달 거리</span><strong id="resDist">0.0m</strong></div>
+          <div class="stat-row"><span>최고 거리</span><strong id="resBest">0.0m</strong></div>
+          <div class="stat-row"><span>클리어 횟수</span><strong id="resClears">0회</strong></div>
+          <div class="stat-row"><span>검열관 / 각성</span><strong id="resMeta">1명 / 0회</strong></div>
+          <div class="stat-row"><span>장착 아이템</span><strong id="resItems">0개</strong></div>
+        </div>
+        <button type="button" id="restartBtn" class="primary-btn">다시 시작</button>
+      </div>
+    </div>
   </main>
+
   <script>
-    // 게임 로직은 여기에 단일 파일로 작성한다.
+    (function () {
+      'use strict';
+
+      /* Central Asset Registry (key, path, width, height)
+         - Empty path or failed (onerror) loads safely fall back to built-in 8-bit GBC canvas art. */
+      var ASSETS = {
+        bgAlley: {
+          key: 'bgAlley',
+          path: 'assets/bg-alley.webp',
+          width: 540,
+          height: 960
+        },
+        bgGoal: {
+          key: 'bgGoal',
+          path: 'assets/bg-goal.webp',
+          width: 540,
+          height: 960
+        },
+        hero: {
+          key: 'hero',
+          path: '',
+          width: 48,
+          height: 48
+        },
+        heroCovered: {
+          key: 'heroCovered',
+          path: '',
+          width: 48,
+          height: 48
+        },
+        inspector: {
+          key: 'inspector',
+          path: '',
+          width: 48,
+          height: 48
+        },
+        popupGoal: {
+          key: 'popupGoal',
+          path: '',
+          width: 32,
+          height: 32
+        }
+      };
+
+      /* 배경 세로 스크롤 및 도착지(GOAL / ENTRANCE) 오프셋 미세 조정 설정 */
+      var BG_SCROLL_PX_PER_METER = 36;    // 1m 전진당 배경 스크롤 픽셀 수 (540px 월드 기준)
+      var BG_GOAL_ENTRANCE_RATIO = 0.34;  // bg-goal.webp 내 'GOAL / ENTRANCE' 세로 위치 비율
+      var BG_PLAYER_ANCHOR_RATIO = 0.62;  // 스테이지 내 플레이어 세로 기준선 비율
+      var BG_GOAL_OFFSET_Y = 0;           // 도착지 입구 최종 세로 미세 오프셋(px)
+      var BG_SCROLL_LERP_SPEED = 12;      // Y축 카메라 추적 보간 속도
+
+      /* 월드 좌표 · 이동 · 충돌 상수 (540px 가로 기준) */
+      var WORLD_W = 540;
+      var WALK_MIN_X = 138;               // 좌측 건물 벽 경계
+      var WALK_MAX_X = 402;               // 우측 건물 벽 경계
+      var PLAYER_HALF_W = 16;             // 플레이어 충돌 히트박스 반폭
+      var PLAYER_HALF_H = 14;             // 플레이어 충돌 히트박스 반높이
+      var PLAYER_SPEED_M = 9.0;           // 일반 이동 속도 (m/s)
+      var AWAKEN_SPEED_M = 20.0;          // 각성 이동 속도 (m/s)
+      var PLAYER_SPEED_X = 215;           // 좌우 이동 속도 (월드 px/s)
+
+      /* 불변 게임 상수 & localStorage 키 */
+      var STORAGE_KEYS = {
+        best: 'seongsu_v2_best_m',
+        clears: 'seongsu_v2_clears',
+        sound: 'seongsu_sound'
+      };
+
+      var GOAL_M = 100;
+      var STEP_M = 1.8;
+      var BASE_AGGRO = 0.35;
+      var AWAKEN_DURATION = 5.0;
+
+      var PHASE_DURATIONS = {
+        safe: 2.8,
+        warn: 1.5,
+        danger: 1.6
+      };
+
+      var SLOT_LABELS = {
+        hat: '모자',
+        top: '상의',
+        shoes: '신발'
+      };
+
+      /* 착장 슬롯(hat / top / shoes)을 고려한 성수동 아이템 풀 */
+      var ITEM_POOL = [
+        { id: 'campcap', name: '나일론 캠프캡', slot: 'hat', bonus: 4 },
+        { id: 'glasses', name: '뿔테 빈티지 안경', slot: 'hat', bonus: 4 },
+        { id: 'beanie',  name: '숏 와치 비니', slot: 'hat', bonus: 5 },
+        { id: 'shell',   name: '고프코어 바람막이', slot: 'top', bonus: 5 },
+        { id: 'ecobag',  name: '한정판 에코백', slot: 'top', bonus: 3 },
+        { id: 'matcha',  name: '말차 라떼 컵', slot: 'top', bonus: 3 },
+        { id: 'tumbler', name: '대용량 텀블러', slot: 'top', bonus: 6 },
+        { id: 'trail',   name: '살로몬 트레일화', slot: 'shoes', bonus: 6 },
+        { id: 'linen',   name: '리넨 팬츠+로퍼', slot: 'shoes', bonus: 4 }
+      ];
+
+      /* 성수동 골목 길거리 장애물 (도로·인도 경계에 배치, 항상 통과 폭 확보) */
+      var WORLD_OBSTACLES = [
+        { id: 'obs1',  type: 'planter', x: 162, yM: 7.5,  w: 36, h: 34 },
+        { id: 'obs2',  type: 'sign',    x: 374, yM: 14.0, w: 34, h: 36 },
+        { id: 'obs3',  type: 'cone',    x: 222, yM: 22.0, w: 28, h: 28 },
+        { id: 'obs4',  type: 'pole',    x: 378, yM: 31.0, w: 28, h: 36 },
+        { id: 'obs5',  type: 'sign',    x: 166, yM: 40.0, w: 34, h: 36 },
+        { id: 'obs6',  type: 'cone',    x: 316, yM: 49.0, w: 28, h: 28 },
+        { id: 'obs7',  type: 'planter', x: 376, yM: 58.0, w: 36, h: 34 },
+        { id: 'obs8',  type: 'cone',    x: 218, yM: 67.0, w: 28, h: 28 },
+        { id: 'obs9',  type: 'sign',    x: 164, yM: 76.0, w: 34, h: 36 },
+        { id: 'obs10', type: 'planter', x: 374, yM: 84.5, w: 36, h: 34 },
+        { id: 'obs11', type: 'cone',    x: 268, yM: 91.0, w: 28, h: 28 }
+      ];
+
+      var assetRegistry = {};
+
+      function markAssetFallback(key) {
+        assetRegistry[key] = { status: 'fallback', img: null };
+        renderCanvas();
+      }
+
+      function loadAsset(entry) {
+        if (!entry || !entry.key) return;
+        if (!entry.path) {
+          assetRegistry[entry.key] = { status: 'fallback', img: null };
+          return;
+        }
+        assetRegistry[entry.key] = { status: 'loading', img: null };
+        try {
+          var img = new Image();
+          img.width = entry.width;
+          img.height = entry.height;
+          img.decoding = 'async';
+          img.onload = function () {
+            if (!img.naturalWidth) {
+              markAssetFallback(entry.key);
+              return;
+            }
+            assetRegistry[entry.key] = { status: 'loaded', img: img };
+            renderCanvas();
+          };
+          img.onerror = function () {
+            markAssetFallback(entry.key);
+          };
+          img.src = entry.path;
+        } catch (err) {
+          markAssetFallback(entry.key);
+        }
+      }
+
+      function initAssets() {
+        var keys = Object.keys(ASSETS);
+        for (var i = 0; i < keys.length; i++) {
+          loadAsset(ASSETS[keys[i]]);
+        }
+      }
+
+      function safeGetStorage(key, fallback) {
+        try {
+          var value = window.localStorage.getItem(key);
+          return value === null ? fallback : value;
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      function safeSetStorage(key, value) {
+        try {
+          window.localStorage.setItem(key, String(value));
+        } catch (err) {
+          // Ignore storage quota / privacy mode errors
+        }
+      }
+
+      function readSoundSetting() {
+        var raw = safeGetStorage(STORAGE_KEYS.sound, 'on');
+        if (raw === 'off' || raw === '0' || raw === 'false') {
+          return false;
+        }
+        return true;
+      }
+
+      function readNumberSetting(key) {
+        var parsed = parseFloat(safeGetStorage(key, '0'));
+        if (!isFinite(parsed) || parsed < 0) return 0;
+        return parsed;
+      }
+
+      function round1(num) {
+        return Math.round(num * 10) / 10;
+      }
+
+      function round2(num) {
+        return Math.round(num * 100) / 100;
+      }
+
+      function getInspectorCount(meters) {
+        if (meters >= 70) return 3;
+        if (meters >= 36) return 2;
+        return 1;
+      }
+
+      /* Web Audio 8-bit chiptune SFX */
+      var audioCtx = null;
+      function playTone(freq, durationSec, type, gainValue) {
+        if (!state.soundOn) return;
+        try {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) {
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(function () {});
+          }
+          var now = audioCtx.currentTime;
+          var osc = audioCtx.createOscillator();
+          var gain = audioCtx.createGain();
+          osc.type = type || 'square';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(gainValue || 0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + (durationSec || 0.08));
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + (durationSec || 0.08) + 0.01);
+        } catch (err) {
+          // Ignore blocked or unsupported audio
+        }
+      }
+
+      var sfx = {
+        step: function () { playTone(300, 0.035, 'square', 0.018); },
+        bump: function () { playTone(120, 0.06, 'square', 0.025); },
+        zip: function () {
+          playTone(420, 0.04, 'square', 0.025);
+          window.setTimeout(function () { playTone(680, 0.05, 'square', 0.025); }, 35);
+        },
+        warn: function () { playTone(440, 0.12, 'triangle', 0.045); },
+        danger: function () { playTone(210, 0.18, 'sawtooth', 0.055); },
+        pass: function () { playTone(620, 0.1, 'triangle', 0.045); },
+        equip: function () { playTone(740, 0.12, 'square', 0.035); },
+        awaken: function () {
+          playTone(523, 0.12, 'sawtooth', 0.045);
+          window.setTimeout(function () { playTone(784, 0.18, 'sawtooth', 0.05); }, 80);
+        },
+        caught: function () { playTone(150, 0.28, 'sawtooth', 0.06); },
+        clear: function () {
+          playTone(523, 0.12, 'triangle', 0.045);
+          window.setTimeout(function () { playTone(659, 0.12, 'triangle', 0.045); }, 90);
+          window.setTimeout(function () { playTone(784, 0.22, 'triangle', 0.05); }, 180);
+        }
+      };
+
+      var el = {
+        game: document.getElementById('game'),
+        stage: document.getElementById('stage'),
+        canvas: document.getElementById('gameCanvas'),
+        recordSummary: document.getElementById('recordSummary'),
+        soundBtn: document.getElementById('soundBtn'),
+        distText: document.getElementById('distText'),
+        distBar: document.getElementById('distBar'),
+        aggroText: document.getElementById('aggroText'),
+        aggroBar: document.getElementById('aggroBar'),
+        phasePill: document.getElementById('phasePill'),
+        phaseMsg: document.getElementById('phaseMsg'),
+        goalRemain: document.getElementById('goalRemain'),
+        inspectorCount: document.getElementById('inspectorCount'),
+        stageTimer: document.getElementById('stageTimer'),
+        scanLabel: document.getElementById('scanLabel'),
+        scanTime: document.getElementById('scanTime'),
+        scanFill: document.getElementById('scanFill'),
+        playerChips: document.getElementById('playerChips'),
+        awakenRemain: document.getElementById('awakenRemain'),
+        joystickZone: document.getElementById('joystickZone'),
+        joystickKnob: document.getElementById('joystickKnob'),
+        holdBtn: document.getElementById('holdBtn'),
+        holdBtnSub: document.getElementById('holdBtnSub'),
+        logLine: document.getElementById('logLine'),
+        startModal: document.getElementById('startModal'),
+        startBest: document.getElementById('startBest'),
+        startClears: document.getElementById('startClears'),
+        startBtn: document.getElementById('startBtn'),
+        choiceModal: document.getElementById('choiceModal'),
+        choiceList: document.getElementById('choiceList'),
+        passBtn: document.getElementById('passBtn'),
+        resultModal: document.getElementById('resultModal'),
+        resultTag: document.getElementById('resultTag'),
+        resultTitle: document.getElementById('resultTitle'),
+        resultDesc: document.getElementById('resultDesc'),
+        resDist: document.getElementById('resDist'),
+        resBest: document.getElementById('resBest'),
+        resClears: document.getElementById('resClears'),
+        resMeta: document.getElementById('resMeta'),
+        resItems: document.getElementById('resItems'),
+        restartBtn: document.getElementById('restartBtn')
+      };
+
+      var input = {
+        keys: { up: false, down: false, left: false, right: false },
+        joyX: 0,
+        joyY: 0,
+        joyPointerId: null,
+        holdPointerId: null,
+        spaceHeld: false
+      };
+
+      var state = {
+        mode: 'start', // start | playing | choice | caught | clear
+        phase: 'safe', // safe | warn | danger | awaken
+        distance: 0,
+        maxRunDistance: 0,
+        aggro: 0,
+        phaseElapsed: 0,
+        phaseDuration: PHASE_DURATIONS.safe,
+        awakenRemain: 0,
+        awakenCount: 0,
+        isHolding: false,
+        elapsedSec: 0,
+        equipped: [],
+        equippedSlots: { hat: null, top: null, shoes: null },
+        lastInspectorCount: 1,
+        bestM: round1(readNumberSetting(STORAGE_KEYS.best)),
+        clears: Math.floor(readNumberSetting(STORAGE_KEYS.clears)),
+        soundOn: readSoundSetting(),
+        logText: '조이스틱 또는 방향키/WASD로 100m 팝업까지 이동하세요.',
+        rafId: null,
+        lastFrameTs: 0,
+        player: {
+          x: 270,
+          yM: 0,
+          dir: 'up',     // up | down | left | right
+          walkTimer: 0,
+          walkFrame: 0,
+          isMoving: false,
+          stepSoundCd: 0,
+          bumpSoundCd: 0,
+          lastCollision: null
+        },
+        cameraM: 0
+      };
+
+      function getBonusAggro() {
+        var total = 0;
+        for (var i = 0; i < state.equipped.length; i++) {
+          total += state.equipped[i].bonus;
+        }
+        return total;
+      }
+
+      function getStepAggro() {
+        return round2(BASE_AGGRO + getBonusAggro());
+      }
+
+      function getSafeDuration() {
+        var count = getInspectorCount(state.distance);
+        if (count === 3) return 2.1;
+        if (count === 2) return 2.4;
+        return PHASE_DURATIONS.safe;
+      }
+
+      function setLog(text) {
+        state.logText = text;
+        el.logLine.textContent = text;
+      }
+
+      function updateSoundUI() {
+        el.soundBtn.textContent = state.soundOn ? 'SFX: ON' : 'SFX: OFF';
+        el.soundBtn.setAttribute('aria-pressed', state.soundOn ? 'true' : 'false');
+      }
+
+      function updateRecordsUI() {
+        el.recordSummary.textContent =
+          'BEST ' + state.bestM.toFixed(1) + 'm | CLEAR ' + state.clears;
+        el.startBest.textContent = state.bestM.toFixed(1) + 'm';
+        el.startClears.textContent = state.clears + '회';
+      }
+
+      function renderChips() {
+        el.playerChips.innerHTML = '';
+        if (state.equipped.length === 0) {
+          var empty = document.createElement('span');
+          empty.className = 'item-chip empty';
+          empty.textContent = '[착장: 기본]';
+          el.playerChips.appendChild(empty);
+          return;
+        }
+        var slotKeys = ['hat', 'top', 'shoes'];
+        var shownAny = false;
+        for (var i = 0; i < slotKeys.length; i++) {
+          var sk = slotKeys[i];
+          var item = state.equippedSlots[sk];
+          if (!item) continue;
+          shownAny = true;
+          var chip = document.createElement('span');
+          chip.className = 'item-chip';
+          chip.textContent = '[' + SLOT_LABELS[sk] + ': ' + item.name + ']';
+          el.playerChips.appendChild(chip);
+        }
+        if (shownAny) {
+          var totalChip = document.createElement('span');
+          totalChip.className = 'item-chip';
+          totalChip.textContent = 'AGGRO +' + getStepAggro() + '%';
+          el.playerChips.appendChild(totalChip);
+        }
+      }
+
+      function resetInputs() {
+        input.keys.up = false;
+        input.keys.down = false;
+        input.keys.left = false;
+        input.keys.right = false;
+        input.joyX = 0;
+        input.joyY = 0;
+        input.joyPointerId = null;
+        input.holdPointerId = null;
+        input.spaceHeld = false;
+        el.joystickZone.classList.remove('active');
+        el.joystickKnob.style.transform = 'translate(0px, 0px)';
+        setHolding(false);
+      }
+
+      /* =====================================================================
+         8-BIT GBC 2등신 SD PIXEL ART RENDERER (16x16 Logical Grid)
+         ===================================================================== */
+      function drawPixelGrid(ctx, grid, palette, dx, dy, pxSize) {
+        for (var row = 0; row < grid.length; row++) {
+          var line = grid[row];
+          for (var col = 0; col < line.length; col++) {
+            var ch = line[col];
+            if (ch === '.') continue;
+            var color = palette[ch];
+            if (!color) continue;
+            ctx.fillStyle = color;
+            ctx.fillRect(
+              Math.round(dx + col * pxSize),
+              Math.round(dy + row * pxSize),
+              Math.ceil(pxSize),
+              Math.ceil(pxSize)
+            );
+          }
+        }
+      }
+
+      /* Hero 2등신 SD (Head 8px + Body/Legs 8px = 16x16) */
+      var HERO_SPRITES = {
+        down: [
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHSSSSSSSSHO..',
+            '..OOSOSOOOSOSO..',
+            '..OSSSSSSSSSSO..',
+            '...OSSMMMMSSO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '..OSTTTTTTTTSO..',
+            '..OSTTTTTTTTSO..',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '...OPPP..PPPO...',
+            '...OSSO..OSSO...',
+            '...OOOO..OOOO...',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHSSSSSSSSHO..',
+            '..OOSOSOOOSOSO..',
+            '..OSSSSSSSSSSO..',
+            '...OSSMMMMSSO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '..OSTTTTTTTTSO..',
+            '...OTTTTTTTTSO..',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '..OPPP....PPPO..',
+            '..OSSO....OSSO..',
+            '..OOOO....OOOO..',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHSSSSSSSSHO..',
+            '..OOSOSOOOSOSO..',
+            '..OSSSSSSSSSSO..',
+            '...OSSMMMMSSO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '..OSTTTTTTTTO...',
+            '..OSTTTTTTTTSO..',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '....OPPP.PPPO...',
+            '...OSSO...OSSO..',
+            '...OOOO...OOOO..',
+            '................'
+          ]
+        ],
+        up: [
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '...OOHHHHHHOO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '..OSTTTTTTTTSO..',
+            '..OSTTTTTTTTSO..',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '...OPPP..PPPO...',
+            '...OSSO..OSSO...',
+            '...OOOO..OOOO...',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '...OOHHHHHHOO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '..OSTTTTTTTTO...',
+            '...OTTTTTTTTSO..',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '...OPPP..PPPO...',
+            '...OSSO....OO...',
+            '...OOOO.........',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '..OHHHHHHHHHHO..',
+            '...OOHHHHHHOO...',
+            '....OOOOOOOO....',
+            '...OTTTTTTTTO...',
+            '...OTTTTTTTTSO..',
+            '..OSTTTTTTTTO...',
+            '...OTTTTTTTTO...',
+            '...OPPPPPPPPO...',
+            '...OPPP..PPPO...',
+            '...OO....OSSO...',
+            '.........OOOO...',
+            '................'
+          ]
+        ],
+        left: [
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OSSSSHHHHHHO..',
+            '..OSOSOHHHHHHO..',
+            '..OSSSSSSHHHHO..',
+            '...OSSSSSSHHO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '...OTTTTTTTTO...',
+            '...OSTTTTTTTO...',
+            '....OTTTTTTO....',
+            '....OPPPPPPO....',
+            '....OPPPPPPO....',
+            '...OSSO..OSSO...',
+            '...OOOO..OOOO...',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OSSSSHHHHHHO..',
+            '..OSOSOHHHHHHO..',
+            '..OSSSSSSHHHHO..',
+            '...OSSSSSSHHO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '..OSTTTTTTTTO...',
+            '...OTTTTTTTO....',
+            '....OTTTTTTO....',
+            '...OPPP..PPPO...',
+            '..OPPP....PPPO..',
+            '..OSSO....OSSO..',
+            '..OOOO....OOOO..',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OSSSSHHHHHHO..',
+            '..OSOSOHHHHHHO..',
+            '..OSSSSSSHHHHO..',
+            '...OSSSSSSHHO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '...OTTTTTTTTSO..',
+            '...OTTTTTTTO....',
+            '....OTTTTTTO....',
+            '....OPPPPPPO....',
+            '....OPPPPPPO....',
+            '....OSSO.OSSO...',
+            '....OOOO.OOOO...',
+            '................'
+          ]
+        ],
+        right: [
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHSSSSO..',
+            '..OHHHHHHOSOSO..',
+            '..OHHHHSSSSSSO..',
+            '...OHHSSSSSSO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '...OTTTTTTTTO...',
+            '...OTTTTTTTSO...',
+            '....OTTTTTTO....',
+            '....OPPPPPPO....',
+            '....OPPPPPPO....',
+            '...OSSO..OSSO...',
+            '...OOOO..OOOO...',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHSSSSO..',
+            '..OHHHHHHOSOSO..',
+            '..OHHHHSSSSSSO..',
+            '...OHHSSSSSSO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '...OTTTTTTTTSO..',
+            '....OTTTTTTO....',
+            '....OTTTTTTO....',
+            '...OPPP..PPPO...',
+            '..OPPP....PPPO..',
+            '..OSSO....OSSO..',
+            '..OOOO....OOOO..',
+            '................'
+          ],
+          [
+            '....OOOOOOOO....',
+            '...OHHHHHHHHO...',
+            '..OHHHHHHSSSSO..',
+            '..OHHHHHHOSOSO..',
+            '..OHHHHSSSSSSO..',
+            '...OHHSSSSSSO...',
+            '....OOOOOOOO....',
+            '....OTTTTTTO....',
+            '..OSTTTTTTTTO...',
+            '....OTTTTTTO....',
+            '....OTTTTTTO....',
+            '....OPPPPPPO....',
+            '....OPPPPPPO....',
+            '...OSSO.OSSO....',
+            '...OOOO.OOOO....',
+            '................'
+          ]
+        ],
+        /* 당당하게 지퍼를 코끝까지 올린 롱패딩 숨기 포즈 */
+        covered: [
+          '....OOOOOOOO....',
+          '...OHHHHHHHHO...',
+          '..OHSSSSSSSSHO..',
+          '..OOSOSOOOSOSO..',
+          '..OCCCCCCCCCCO..',
+          '..OCCCCCZCCCCO..',
+          '..OCCCCCCCCCCO..',
+          '..OCCCCZCCCCCO..',
+          '..OCCCOZCOCCCO..',
+          '..OCCCCZCCCCCO..',
+          '..OCCCOZCOCCCO..',
+          '..OCCCCZCCCCCO..',
+          '..OCCCOZCOCCCO..',
+          '..OCCCCZCCCCCO..',
+          '...OOOOOOOOOO...',
+          '................'
+        ]
+      };
+
+      /* 1020 Inspector 2등신 SD (Cool monochrome + sunglasses + smartphone) */
+      var INSPECTOR_SPRITE = {
+        normal: [
+          '....OOOOOOOO....',
+          '...OCCCCCCCCO...',
+          '..OCCCCCCCCCCO..',
+          '..OOGGGOOGGGOO..',
+          '..OSSSSSSSSSSO..',
+          '...OSSSSSSSSO...',
+          '....OOOOOOOO....',
+          '...OWWWWWWWWO...',
+          '..OSWWWWWWWWSO..',
+          '..OSWWWWWWWWPO..',
+          '...OWWWWWWWWO...',
+          '...ODDDDDDDDO...',
+          '...ODDD..DDDO...',
+          '...OOOO..OOOO...',
+          '................',
+          '................'
+        ],
+        scan: [
+          '....OOOOOOOO....',
+          '...OCCCCCCCCO...',
+          '..OCCCCCCCCCCO..',
+          '..OORRRORRRROO..',
+          '..OSSSSSSSSSSO..',
+          '...OSSSSSSSSO...',
+          '....OOOOOOOO....',
+          '...OWWWWWWWWO...',
+          '..OSWWWWWWWWSO..',
+          '..OSWWWWWWWWPO..',
+          '...OWWWWWWWWO...',
+          '...ODDDDDDDDO...',
+          '...ODDD..DDDO...',
+          '...OOOO..OOOO...',
+          '................',
+          '................'
+        ]
+      };
+
+      /* Obstacles 16x16 GBC Pixel Sprites */
+      var OBSTACLE_SPRITES = {
+        planter: [
+          '.....OOOOOO.....',
+          '...OOGGGGGGOO...',
+          '..OGGLLLLLLGGO..',
+          '..OGGGGGGGGGGO..',
+          '...OOGGGGGGOO...',
+          '.....OOGGOO.....',
+          '..OOOOOOOOOOOO..',
+          '..OBBBBBBBBBBO..',
+          '..OBBBOOBBBOOB..',
+          '..OBBBBBBBBBBO..',
+          '..OBBOOBBBOOBO..',
+          '..OBBBBBBBBBBO..',
+          '..OOOOOOOOOOOO..',
+          '................',
+          '................',
+          '................'
+        ],
+        sign: [
+          '....OOOOOOOO....',
+          '...OCCCCCCCCO...',
+          '..OCWWWWWWWWCO..',
+          '..OCWBBWWBBWCO..',
+          '..OCWWWWWWWWCO..',
+          '..OCWBBBBBBWCO..',
+          '..OCWWWWWWWWCO..',
+          '..OCCCCCCCCCCO..',
+          '...OCCCCCCCCO...',
+          '...OO......OO...',
+          '..OO........OO..',
+          '..OO........OO..',
+          '..OO........OO..',
+          '................',
+          '................',
+          '................'
+        ],
+        cone: [
+          '......OOOO......',
+          '......ORRO......',
+          '.....ORRRRO.....',
+          '.....OWWWWO.....',
+          '....ORRRRRRO....',
+          '....ORRRRRRO....',
+          '...OWWWWWWWWO...',
+          '...ORRRRRRRRO...',
+          '..ORRRRRRRRRRO..',
+          '..OOOOOOOOOOOO..',
+          '.ORRRRRRRRRRRRO.',
+          '.OOOOOOOOOOOOOO.',
+          '................',
+          '................',
+          '................',
+          '................'
+        ],
+        pole: [
+          '.....OOOOOO.....',
+          '.....OGGGGO.....',
+          '.....OGLLGO.....',
+          '.....OGGGGO.....',
+          '.....OYYYYO.....',
+          '.....OODDDO.....',
+          '.....OYYYYO.....',
+          '.....OODDDO.....',
+          '.....OYYYYO.....',
+          '.....OGGGGO.....',
+          '....OOGGGGOO....',
+          '....OOOOOOOO....',
+          '................',
+          '................',
+          '................',
+          '................'
+        ]
+      };
+
+      var OBSTACLE_PALETTES = {
+        planter: { O: '#1e1b24', G: '#2f855a', L: '#68d391', B: '#8b4a3c' },
+        sign:    { O: '#1e1b24', C: '#8b4a3c', W: '#f4efe6', B: '#2d3036' },
+        cone:    { O: '#1e1b24', R: '#ff5e3a', W: '#f4efe6' },
+        pole:    { O: '#1e1b24', G: '#6b7280', L: '#9ca3af', Y: '#e8b84b', D: '#2d3036' }
+      };
+
+      /* Draw Hero with 4-dir animation + Hat/Top/Shoes equipment layers + Proud Zip-Up Hide */
+      function drawHeroSprite(ctx, cx, cy, scale) {
+        var spriteSize = Math.round(48 * scale);
+        var px = spriteSize / 16;
+        var dx = Math.round(cx - spriteSize / 2);
+        var dy = Math.round(cy - spriteSize * 0.72);
+
+        /* Ground shadow */
+        ctx.fillStyle = 'rgba(30, 27, 36, 0.55)';
+        ctx.fillRect(Math.round(cx - spriteSize * 0.32), Math.round(cy + spriteSize * 0.14), Math.round(spriteSize * 0.64), Math.round(spriteSize * 0.14));
+
+        /* Awaken aura */
+        if (state.phase === 'awaken') {
+          var pulse = Math.floor(state.elapsedSec * 12) % 2 === 0;
+          ctx.strokeStyle = pulse ? '#c084fc' : '#e8b84b';
+          ctx.lineWidth = Math.max(2, Math.round(3 * scale));
+          ctx.strokeRect(dx - 3, dy - 3, spriteSize + 6, spriteSize + 6);
+        }
+
+        /* External PNG sprite override if provided in ASSETS */
+        var extKey = state.isHolding ? 'heroCovered' : 'hero';
+        var extRec = assetRegistry[extKey];
+        if (extRec && extRec.status === 'loaded' && extRec.img) {
+          ctx.drawImage(extRec.img, dx, dy, spriteSize, spriteSize);
+          return;
+        }
+
+        var hatItem = state.equippedSlots.hat;
+        var topItem = state.equippedSlots.top;
+        var shoesItem = state.equippedSlots.shoes;
+
+        var topColor = '#e8b84b'; // default --hero-young40
+        if (topItem) {
+          if (topItem.id === 'shell') topColor = '#05d9e8';
+          else if (topItem.id === 'ecobag') topColor = '#d4a373';
+          else if (topItem.id === 'matcha') topColor = '#68b684';
+          else if (topItem.id === 'tumbler') topColor = '#ff7eb6';
+        }
+        var pantsColor = (shoesItem && shoesItem.id === 'linen') ? '#e6dec8' : '#3b4252';
+        var shoeColor = (shoesItem && shoesItem.id === 'trail') ? '#ff2a6d' : (shoesItem && shoesItem.id === 'linen' ? '#6b4226' : '#f4efe6');
+
+        var palette = {
+          O: '#1e1b24',
+          H: '#3a2d28',
+          S: '#f2c79d',
+          M: '#b56555',
+          T: topColor,
+          P: pantsColor,
+          C: '#252830', // long padding matte charcoal
+          Z: '#05d9e8'  // proud shiny zipper line!
+        };
+
+        var bobY = (!state.isHolding && state.player.isMoving && state.player.walkFrame % 2 === 1) ? -Math.round(px) : 0;
+
+        if (state.isHolding) {
+          /* 당당하게 롱패딩 지퍼를 끝까지 올린 상태 */
+          drawPixelGrid(ctx, HERO_SPRITES.covered, palette, dx, dy, px);
+
+          /* Hat layer still visible above the zipped collar */
+          drawHatOverlay(ctx, hatItem, 'down', dx, dy, px);
+
+          /* Proud "ZIP!" tag above hero */
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(cx - 24 * scale), Math.round(dy - 16 * scale), Math.round(48 * scale), Math.round(13 * scale));
+          ctx.strokeStyle = '#05d9e8';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(Math.round(cx - 24 * scale), Math.round(dy - 16 * scale), Math.round(48 * scale), Math.round(13 * scale));
+          ctx.fillStyle = '#05d9e8';
+          ctx.font = 'bold ' + Math.max(9, Math.round(10 * scale)) + 'px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('ZIP! 당당', cx, dy - 9 * scale);
+          return;
+        }
+
+        /* 4-direction walk animation */
+        var dir = state.player.dir;
+        var frames = HERO_SPRITES[dir] || HERO_SPRITES.up;
+        var fIdx = state.player.isMoving ? ([0, 1, 0, 2][state.player.walkFrame % 4]) : 0;
+        /* Separate shoes palette key so S stays skin and shoes get distinct color on row 13 */
+        var frameGrid = frames[fIdx];
+        drawPixelGrid(ctx, frameGrid, palette, dx, dy + bobY, px);
+
+        /* Recolor shoes row (row 13) with equipped shoeColor */
+        var shoeRow = frameGrid[13];
+        if (shoeRow) {
+          ctx.fillStyle = shoeColor;
+          for (var c = 0; c < shoeRow.length; c++) {
+            if (shoeRow[c] === 'S') {
+              ctx.fillRect(Math.round(dx + c * px), Math.round(dy + bobY + 13 * px), Math.ceil(px), Math.ceil(px));
+            }
+          }
+        }
+
+        /* Equipment visual overlays (hat, top props) */
+        drawHatOverlay(ctx, hatItem, dir, dx, dy + bobY, px);
+        drawTopPropOverlay(ctx, topItem, dir, dx, dy + bobY, px);
+
+        /* Awaken shout bubble */
+        if (state.phase === 'awaken') {
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(cx - 42 * scale), Math.round(dy - 17 * scale), Math.round(84 * scale), Math.round(14 * scale));
+          ctx.fillStyle = '#e8b84b';
+          ctx.font = 'bold ' + Math.max(9, Math.round(10 * scale)) + 'px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('내돈내산이야!!', cx, dy - 10 * scale);
+        }
+      }
+
+      function drawHatOverlay(ctx, hatItem, dir, dx, dy, px) {
+        if (!hatItem) return;
+        if (hatItem.id === 'campcap') {
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(dx + 3 * px), Math.round(dy - 1 * px), Math.ceil(10 * px), Math.ceil(3 * px));
+          ctx.fillStyle = '#05d9e8';
+          ctx.fillRect(Math.round(dx + 4 * px), Math.round(dy), Math.ceil(8 * px), Math.ceil(2 * px));
+          /* Visor facing direction */
+          var visorX = dir === 'left' ? 1 : dir === 'right' ? 9 : 3;
+          ctx.fillStyle = '#04a6b3';
+          ctx.fillRect(Math.round(dx + visorX * px), Math.round(dy + 2 * px), Math.ceil(6 * px), Math.ceil(1 * px));
+        } else if (hatItem.id === 'beanie') {
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(dx + 3 * px), Math.round(dy - 1 * px), Math.ceil(10 * px), Math.ceil(3 * px));
+          ctx.fillStyle = '#ff2a6d';
+          ctx.fillRect(Math.round(dx + 4 * px), Math.round(dy), Math.ceil(8 * px), Math.ceil(2 * px));
+        } else if (hatItem.id === 'glasses' && dir !== 'up') {
+          ctx.fillStyle = '#1e1b24';
+          if (dir === 'down') {
+            ctx.fillRect(Math.round(dx + 3 * px), Math.round(dy + 3 * px), Math.ceil(4 * px), Math.ceil(2 * px));
+            ctx.fillRect(Math.round(dx + 9 * px), Math.round(dy + 3 * px), Math.ceil(4 * px), Math.ceil(2 * px));
+            ctx.fillRect(Math.round(dx + 7 * px), Math.round(dy + 3 * px), Math.ceil(2 * px), Math.ceil(1 * px));
+            ctx.fillStyle = '#05d9e8';
+            ctx.fillRect(Math.round(dx + 4 * px), Math.round(dy + 3.5 * px), Math.ceil(2 * px), Math.ceil(1 * px));
+            ctx.fillRect(Math.round(dx + 10 * px), Math.round(dy + 3.5 * px), Math.ceil(2 * px), Math.ceil(1 * px));
+          } else {
+            var gx = dir === 'left' ? 2 : 10;
+            ctx.fillRect(Math.round(dx + gx * px), Math.round(dy + 3 * px), Math.ceil(4 * px), Math.ceil(2 * px));
+          }
+        }
+      }
+
+      function drawTopPropOverlay(ctx, topItem, dir, dx, dy, px) {
+        if (!topItem) return;
+        if (topItem.id === 'matcha') {
+          var mx = dir === 'left' ? 0 : 13;
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(dx + mx * px), Math.round(dy + 7 * px), Math.ceil(3 * px), Math.ceil(4 * px));
+          ctx.fillStyle = '#7bc950';
+          ctx.fillRect(Math.round(dx + (mx + 0.5) * px), Math.round(dy + 8 * px), Math.ceil(2 * px), Math.ceil(2.5 * px));
+        } else if (topItem.id === 'tumbler') {
+          var tx = dir === 'left' ? 0 : 13;
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(dx + tx * px), Math.round(dy + 6 * px), Math.ceil(3 * px), Math.ceil(5 * px));
+          ctx.fillStyle = '#ff2a6d';
+          ctx.fillRect(Math.round(dx + (tx + 0.5) * px), Math.round(dy + 7 * px), Math.ceil(2 * px), Math.ceil(3.5 * px));
+        } else if (topItem.id === 'ecobag') {
+          ctx.fillStyle = '#f4efe6';
+          ctx.fillRect(Math.round(dx + 5 * px), Math.round(dy + 8 * px), Math.ceil(2 * px), Math.ceil(4 * px));
+          ctx.fillRect(Math.round(dx + 7 * px), Math.round(dy + 10 * px), Math.ceil(4 * px), Math.ceil(3 * px));
+        }
+      }
+
+      function drawInspectorSprite(ctx, cx, cy, scale, slotIndex) {
+        var spriteSize = Math.round(44 * scale);
+        var px = spriteSize / 16;
+        var dx = Math.round(cx - spriteSize / 2);
+        var dy = Math.round(cy - spriteSize * 0.72);
+
+        /* Vision cone during warn / danger */
+        if (state.phase === 'warn' || state.phase === 'danger') {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          var coneH = Math.round((state.phase === 'danger' ? 190 : 120) * scale);
+          var coneW = Math.round((state.phase === 'danger' ? 95 : 60) * scale);
+          ctx.lineTo(cx - coneW, cy + coneH);
+          ctx.lineTo(cx + coneW, cy + coneH);
+          ctx.closePath();
+          ctx.fillStyle = state.phase === 'danger'
+            ? 'rgba(255, 42, 109, 0.24)'
+            : 'rgba(232, 184, 75, 0.16)';
+          ctx.fill();
+          ctx.restore();
+        }
+
+        /* Ground shadow */
+        ctx.fillStyle = 'rgba(30, 27, 36, 0.5)';
+        ctx.fillRect(Math.round(cx - spriteSize * 0.3), Math.round(cy + spriteSize * 0.1), Math.round(spriteSize * 0.6), Math.round(spriteSize * 0.14));
+
+        var extRec = assetRegistry.inspector;
+        if (extRec && extRec.status === 'loaded' && extRec.img) {
+          ctx.drawImage(extRec.img, dx, dy, spriteSize, spriteSize);
+        } else {
+          var isScan = state.phase === 'danger';
+          var grid = isScan ? INSPECTOR_SPRITE.scan : INSPECTOR_SPRITE.normal;
+          var pal = {
+            O: '#1e1b24',
+            C: slotIndex === 2 ? '#a5b4fc' : '#2d3036',
+            G: '#111318',
+            R: '#ff2a6d',
+            S: '#f4d3b2',
+            W: '#f2f2f7',
+            D: '#2d3036',
+            P: '#05d9e8'
+          };
+          var bob = Math.sin(state.elapsedSec * 5 + slotIndex * 2) > 0 ? 0 : -Math.round(px * 0.5);
+          drawPixelGrid(ctx, grid, pal, dx, dy + bob, px);
+        }
+
+        /* Overhead status badge */
+        var badgeText = state.phase === 'awaken' ? 'STUN' : state.phase === 'danger' ? 'SCAN!' : state.phase === 'warn' ? '!' : '1020';
+        var badgeColor = state.phase === 'awaken' ? '#c084fc' : state.phase === 'danger' ? '#ff2a6d' : state.phase === 'warn' ? '#e8b84b' : '#f2f2f7';
+        ctx.fillStyle = '#1e1b24';
+        ctx.fillRect(Math.round(cx - 18 * scale), Math.round(dy - 14 * scale), Math.round(36 * scale), Math.round(12 * scale));
+        ctx.fillStyle = badgeColor;
+        ctx.font = 'bold ' + Math.max(8, Math.round(9 * scale)) + 'px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, cx, dy - 8 * scale);
+      }
+
+      /* =====================================================================
+         CANVAS WORLD RENDERING (Background + Obstacles + Inspectors + Hero)
+         ===================================================================== */
+      function renderFallbackAlley(ctx, viewW, viewH, scale, dist) {
+        /* Fallback wireframe pixel street when WebP assets are unloaded or failed */
+        ctx.fillStyle = '#8b4a3c'; // Seongsu brick building walls
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        var leftWallW = Math.round(WALK_MIN_X * scale);
+        var rightWallX = Math.round(WALK_MAX_X * scale);
+        var roadW = rightWallX - leftWallW;
+
+        ctx.fillStyle = '#6c7078'; // Sidewalks
+        ctx.fillRect(leftWallW, 0, roadW, viewH);
+
+        var roadLeft = Math.round(190 * scale);
+        var roadRight = Math.round(350 * scale);
+        ctx.fillStyle = '#4a4e54'; // Asphalt road
+        ctx.fillRect(roadLeft, 0, roadRight - roadLeft, viewH);
+
+        /* Scrolling dashed center line */
+        var dashStep = Math.round(48 * scale);
+        var dashOffset = Math.round((dist * BG_SCROLL_PX_PER_METER * scale) % dashStep);
+        ctx.fillStyle = '#e8b84b';
+        var midX = Math.round((viewW - 4 * scale) / 2);
+        for (var y = dashOffset - dashStep; y < viewH; y += dashStep) {
+          ctx.fillRect(midX, y, Math.max(2, Math.round(4 * scale)), Math.round(22 * scale));
+        }
+
+        /* Fallback Goal Banner near 100m */
+        var remainPx = (GOAL_M - dist) * BG_SCROLL_PX_PER_METER * scale;
+        var goalLineY = Math.round(viewH * BG_PLAYER_ANCHOR_RATIO - remainPx);
+        if (goalLineY > -60 && goalLineY < viewH + 40) {
+          ctx.fillStyle = '#05d9e8';
+          ctx.fillRect(leftWallW, goalLineY - 4, roadW, 8);
+          ctx.fillStyle = '#1e1b24';
+          ctx.fillRect(Math.round(viewW / 2 - 58), goalLineY - 26, 116, 20);
+          ctx.fillStyle = '#05d9e8';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('POP-UP GOAL', viewW / 2, goalLineY - 16);
+        }
+      }
+
+      function renderCanvas() {
+        var stageEl = el.stage;
+        var canvas = el.canvas;
+        if (!stageEl || !canvas) return;
+        var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+        if (!ctx) return;
+
+        var rect = stageEl.getBoundingClientRect ? stageEl.getBoundingClientRect() : { width: 0, height: 0 };
+        var viewW = Math.max(1, Math.round(stageEl.clientWidth || rect.width || 360));
+        var viewH = Math.max(1, Math.round(stageEl.clientHeight || rect.height || 520));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var pixelW = Math.max(1, Math.round(viewW * dpr));
+        var pixelH = Math.max(1, Math.round(viewH * dpr));
+
+        if (canvas.width !== pixelW || canvas.height !== pixelH) {
+          canvas.width = pixelW;
+          canvas.height = pixelH;
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        if ('webkitImageSmoothingEnabled' in ctx) ctx.webkitImageSmoothingEnabled = false;
+        if ('mozImageSmoothingEnabled' in ctx) ctx.mozImageSmoothingEnabled = false;
+
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        var scale = viewW / WORLD_W;
+        var pxPerMeterScreen = BG_SCROLL_PX_PER_METER * scale;
+        var camM = Math.max(0, Math.min(GOAL_M, state.cameraM));
+        var playerAnchorScreenY = Math.round(viewH * BG_PLAYER_ANCHOR_RATIO);
+
+        /* 1) Layer 0: Scrolling Background (bg-alley.webp + bg-goal.webp or wireframe fallback) */
+        var alleyRec = assetRegistry.bgAlley;
+        var goalRec = assetRegistry.bgGoal;
+        var hasAlley = Boolean(alleyRec && alleyRec.status === 'loaded' && alleyRec.img && alleyRec.img.naturalWidth > 0);
+        var hasGoal = Boolean(goalRec && goalRec.status === 'loaded' && goalRec.img && goalRec.img.naturalWidth > 0);
+
+        if (!hasAlley) {
+          renderFallbackAlley(ctx, viewW, viewH, scale, camM);
+        } else {
+          var alleyImg = alleyRec.img;
+          var tileW = viewW;
+          var alleyTileH = Math.max(1, Math.round(tileW * (alleyImg.naturalHeight / alleyImg.naturalWidth)));
+
+          if (!hasGoal) {
+            var scrollY = camM * pxPerMeterScreen;
+            var offsetY = ((scrollY % alleyTileH) + alleyTileH) % alleyTileH;
+            var y = Math.round(offsetY - alleyTileH);
+            while (y < viewH) {
+              ctx.drawImage(alleyImg, 0, y, tileW, alleyTileH);
+              y += alleyTileH;
+            }
+          } else {
+            var goalImg = goalRec.img;
+            var goalTileH = Math.max(1, Math.round(tileW * (goalImg.naturalHeight / goalImg.naturalWidth)));
+            var remainPx = (GOAL_M - camM) * pxPerMeterScreen;
+            var goalFinalTopY = Math.round(
+              playerAnchorScreenY - goalTileH * BG_GOAL_ENTRANCE_RATIO + BG_GOAL_OFFSET_Y
+            );
+            var goalTopY = Math.round(goalFinalTopY - remainPx);
+            var goalBottomY = goalTopY + goalTileH;
+
+            var startK = Math.max(0, Math.floor((0 - goalBottomY) / alleyTileH));
+            for (var k = startK; ; k++) {
+              var tileY = goalBottomY + k * alleyTileH;
+              if (tileY >= viewH) break;
+              ctx.drawImage(alleyImg, 0, tileY, tileW, alleyTileH);
+            }
+
+            if (goalBottomY > 0) {
+              if (goalTopY > 0) {
+                ctx.drawImage(goalImg, 0, 0, goalImg.naturalWidth, 2, 0, 0, tileW, goalTopY);
+              }
+              ctx.drawImage(goalImg, 0, goalTopY, tileW, goalTileH);
+            }
+          }
+        }
+
+        /* Helper: convert world (x, yM) to screen (sx, sy) relative to Y camera */
+        function worldToScreenY(yM) {
+          return Math.round(playerAnchorScreenY - (yM - camM) * pxPerMeterScreen);
+        }
+
+        /* 2) Layer 1: Street Obstacles (with Y-depth sort alongside hero) */
+        var drawQueue = [];
+        for (var i = 0; i < WORLD_OBSTACLES.length; i++) {
+          var obs = WORLD_OBSTACLES[i];
+          var obsSy = worldToScreenY(obs.yM);
+          if (obsSy < -60 || obsSy > viewH + 60) continue;
+          drawQueue.push({ kind: 'obs', y: obsSy, obs: obs, sx: Math.round(obs.x * scale), sy: obsSy });
+        }
+
+        /* 3) Layer 2: Active 1020 Inspectors (1/2/3명 based on distance) */
+        var insCount = getInspectorCount(state.distance);
+        var insSlots = insCount === 1
+          ? [{ x: 270, offY: -125 }]
+          : insCount === 2
+            ? [{ x: 192, offY: -130 }, { x: 348, offY: -115 }]
+            : [{ x: 174, offY: -132 }, { x: 270, offY: -146 }, { x: 366, offY: -122 }];
+
+        for (var j = 0; j < insSlots.length; j++) {
+          var sway = Math.sin(state.elapsedSec * (1.3 + j * 0.35) + j * 1.7) * 18;
+          var insX = Math.max(WALK_MIN_X + 18, Math.min(WALK_MAX_X - 18, insSlots[j].x + sway));
+          var insSy = Math.max(Math.round(115 * scale), Math.round(playerAnchorScreenY + insSlots[j].offY * scale));
+          drawQueue.push({ kind: 'inspector', y: insSy, slot: j + 1, sx: Math.round(insX * scale), sy: insSy });
+        }
+
+        /* 4) Layer 3: Hero (2등신 SD) */
+        var heroSx = Math.round(state.player.x * scale);
+        var heroSy = worldToScreenY(state.player.yM);
+        drawQueue.push({ kind: 'hero', y: heroSy, sx: heroSx, sy: heroSy });
+
+        /* Sort by screen Y for authentic top-down RPG overlap */
+        drawQueue.sort(function (a, b) { return a.y - b.y; });
+
+        for (var q = 0; q < drawQueue.length; q++) {
+          var item = drawQueue[q];
+          if (item.kind === 'obs') {
+            var ow = Math.round(item.obs.w * scale);
+            var oh = Math.round(item.obs.h * scale);
+            var ox = Math.round(item.sx - ow / 2);
+            var oy = Math.round(item.sy - oh * 0.72);
+            ctx.fillStyle = 'rgba(30, 27, 36, 0.45)';
+            ctx.fillRect(ox + 2, Math.round(item.sy + oh * 0.08), ow - 4, Math.max(4, Math.round(6 * scale)));
+            var oGrid = OBSTACLE_SPRITES[item.obs.type] || OBSTACLE_SPRITES.cone;
+            var oPal = OBSTACLE_PALETTES[item.obs.type] || OBSTACLE_PALETTES.cone;
+            drawPixelGrid(ctx, oGrid, oPal, ox, oy, Math.max(ow, oh) / 16);
+          } else if (item.kind === 'inspector') {
+            drawInspectorSprite(ctx, item.sx, item.sy, scale, item.slot);
+          } else if (item.kind === 'hero') {
+            drawHeroSprite(ctx, item.sx, item.sy, scale);
+          }
+        }
+
+        /* Subtle DANGER screen vignette */
+        if (state.phase === 'danger' && !state.isHolding) {
+          ctx.strokeStyle = 'rgba(255, 42, 109, 0.55)';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(3, 3, viewW - 6, viewH - 6);
+        }
+      }
+
+      /* =====================================================================
+         MOVEMENT, WALL & OBSTACLE AABB COLLISION, CAMERA TRACKING
+         ===================================================================== */
+      function getMoveVector() {
+        var dx = 0;
+        var dy = 0;
+        if (input.keys.left) dx -= 1;
+        if (input.keys.right) dx += 1;
+        if (input.keys.up) dy -= 1;
+        if (input.keys.down) dy += 1;
+
+        if (dx === 0 && dy === 0 && (Math.abs(input.joyX) > 0.15 || Math.abs(input.joyY) > 0.15)) {
+          dx = input.joyX;
+          dy = input.joyY;
+        }
+
+        var len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 1) {
+          dx /= len;
+          dy /= len;
+        }
+        return { dx: dx, dy: dy };
+      }
+
+      function collidesObstacle(x, yM) {
+        var yPx = yM * BG_SCROLL_PX_PER_METER;
+        for (var i = 0; i < WORLD_OBSTACLES.length; i++) {
+          var obs = WORLD_OBSTACLES[i];
+          var obsY = obs.yM * BG_SCROLL_PX_PER_METER;
+          var hitX = Math.abs(x - obs.x) < (PLAYER_HALF_W + obs.w * 0.42);
+          var hitY = Math.abs(yPx - obsY) < (PLAYER_HALF_H + obs.h * 0.36);
+          if (hitX && hitY) {
+            return obs;
+          }
+        }
+        return null;
+      }
+
+      function updatePlayerAndCamera(dt) {
+        var p = state.player;
+        if (p.stepSoundCd > 0) p.stepSoundCd -= dt;
+        if (p.bumpSoundCd > 0) p.bumpSoundCd -= dt;
+
+        var awaken = state.phase === 'awaken';
+        var canMove = state.mode === 'playing' && (!state.isHolding || awaken);
+        var vec = canMove ? getMoveVector() : { dx: 0, dy: 0 };
+
+        p.lastCollision = null;
+
+        if (Math.abs(vec.dx) > 0.05 || Math.abs(vec.dy) > 0.05) {
+          p.isMoving = true;
+
+          /* Choose facing direction (4-dir Pokemon style) */
+          if (Math.abs(vec.dx) > Math.abs(vec.dy)) {
+            p.dir = vec.dx < 0 ? 'left' : 'right';
+          } else {
+            p.dir = vec.dy < 0 ? 'up' : 'down';
+          }
+
+          /* Walk cycle frame tick */
+          p.walkTimer += dt * (awaken ? 14 : 9);
+          if (p.walkTimer >= 1) {
+            p.walkTimer -= 1;
+            p.walkFrame = (p.walkFrame + 1) % 4;
+            if (p.stepSoundCd <= 0) {
+              sfx.step();
+              p.stepSoundCd = awaken ? 0.14 : 0.22;
+            }
+          }
+
+          var speedM = awaken ? AWAKEN_SPEED_M : PLAYER_SPEED_M;
+          var prevYM = p.yM;
+
+          /* Axis X movement + building wall & obstacle collision */
+          var nextX = p.x + vec.dx * PLAYER_SPEED_X * dt;
+          var minX = WALK_MIN_X + PLAYER_HALF_W;
+          var maxX = WALK_MAX_X - PLAYER_HALF_W;
+          if (nextX < minX) {
+            nextX = minX;
+            p.lastCollision = 'wall-left';
+          } else if (nextX > maxX) {
+            nextX = maxX;
+            p.lastCollision = 'wall-right';
+          }
+
+          if (!awaken && collidesObstacle(nextX, p.yM)) {
+            p.lastCollision = 'obstacle';
+          } else {
+            p.x = nextX;
+          }
+
+          /* Axis Y movement (up = +meters, down = -meters) + obstacle collision */
+          var nextYM = Math.max(0, Math.min(GOAL_M, p.yM - vec.dy * speedM * dt));
+          if (!awaken && collidesObstacle(p.x, nextYM)) {
+            p.lastCollision = 'obstacle';
+          } else {
+            p.yM = nextYM;
+          }
+
+          if (p.lastCollision && p.bumpSoundCd <= 0) {
+            sfx.bump();
+            p.bumpSoundCd = 0.35;
+          }
+
+          /* Distance & aggro progression */
+          var deltaM = p.yM - prevYM;
+          state.distance = round1(p.yM);
+          if (p.yM > state.maxRunDistance) {
+            state.maxRunDistance = p.yM;
+          }
+
+          var count = getInspectorCount(state.distance);
+          if (count > state.lastInspectorCount) {
+            state.lastInspectorCount = count;
+            setLog('검열관 증원! 현재 ' + count + '명 (' + state.distance.toFixed(1) + 'm)');
+          }
+
+          if (!awaken && deltaM > 0) {
+            var addAggro = (deltaM / STEP_M) * getStepAggro();
+            state.aggro = Math.min(100, round2(state.aggro + addAggro));
+            if (state.aggro >= 100) {
+              triggerAwaken();
+            }
+          }
+
+          if (p.yM >= GOAL_M) {
+            finishGame('clear');
+            return;
+          }
+        } else {
+          p.isMoving = false;
+          p.walkFrame = 0;
+          p.walkTimer = 0;
+        }
+
+        /* Smooth Y-axis camera tracking */
+        state.cameraM += (p.yM - state.cameraM) * Math.min(1, dt * BG_SCROLL_LERP_SPEED);
+        if (Math.abs(p.yM - state.cameraM) < 0.005) {
+          state.cameraM = p.yM;
+        }
+      }
+
+      /* =====================================================================
+         UI RENDERING & CORE GAME FLOW (Preserved Invariants)
+         ===================================================================== */
+      function renderPhaseUI() {
+        el.game.setAttribute('data-state', state.mode);
+        el.game.setAttribute('data-phase', state.phase);
+
+        if (state.phase === 'awaken') {
+          el.phasePill.textContent = 'AWAKEN';
+          el.phaseMsg.textContent = '내돈내산이야!! (무적 질주)';
+          el.awakenRemain.textContent =
+            '무적 각성 | 고속 질주 | ' + state.awakenRemain.toFixed(1) + 's';
+          el.scanLabel.textContent = 'AWAKEN TIMER';
+          el.scanTime.textContent = state.awakenRemain.toFixed(1) + 's';
+          el.scanFill.style.width =
+            Math.max(0, Math.min(100, (state.awakenRemain / AWAKEN_DURATION) * 100)).toFixed(1) + '%';
+        } else {
+          var labelMap = {
+            safe: ['SAFE', '4방향 자유 이동'],
+            warn: ['WARN', '검열 임박! 롱패딩 준비'],
+            danger: ['DANGER', state.isHolding ? '롱패딩 지퍼 UP! 당당 은폐' : '지금 롱패딩 숨기 홀드!']
+          };
+          var info = labelMap[state.phase];
+          el.phasePill.textContent = info[0];
+          el.phaseMsg.textContent = state.mode === 'start' ? '대기 중' : info[1];
+
+          var remain = Math.max(0, state.phaseDuration - state.phaseElapsed);
+          var pct = state.phaseDuration > 0 ? (state.phaseElapsed / state.phaseDuration) * 100 : 0;
+          el.scanLabel.textContent =
+            state.phase === 'danger' ? 'SCAN CHECK IN' : 'NEXT PHASE IN';
+          el.scanTime.textContent = remain.toFixed(1) + 's';
+          el.scanFill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
+        }
+      }
+
+      function renderControls() {
+        if (state.isHolding) {
+          el.holdBtn.classList.add('holding');
+          el.holdBtnSub.textContent = 'ZIP! 은폐중';
+        } else {
+          el.holdBtn.classList.remove('holding');
+          el.holdBtnSub.textContent = 'HOLD / SPC';
+        }
+      }
+
+      function render() {
+        el.distText.textContent = state.distance.toFixed(1) + 'm / ' + GOAL_M.toFixed(1) + 'm';
+        el.distBar.style.width = Math.min(100, (state.distance / GOAL_M) * 100).toFixed(1) + '%';
+        el.goalRemain.textContent = 'POPUP ' + Math.max(0, GOAL_M - state.distance).toFixed(1) + 'm';
+        el.inspectorCount.textContent = '검열관 ' + getInspectorCount(state.distance) + ' / 3명';
+
+        el.aggroText.textContent = state.aggro.toFixed(1) + '%';
+        el.aggroBar.style.width = Math.min(100, state.aggro).toFixed(1) + '%';
+        el.stageTimer.textContent = state.elapsedSec.toFixed(1) + 's';
+
+        renderCanvas();
+        renderPhaseUI();
+        renderControls();
+      }
+
+      function setHolding(next) {
+        if (state.mode !== 'playing' && next) return;
+        if (state.isHolding === next) return;
+        state.isHolding = next;
+        if (next) {
+          sfx.zip();
+        }
+        renderPhaseUI();
+        renderControls();
+        renderCanvas();
+      }
+
+      function triggerAwaken() {
+        state.aggro = 100;
+        state.phase = 'awaken';
+        state.awakenRemain = AWAKEN_DURATION;
+        state.awakenCount += 1;
+        state.phaseElapsed = 0;
+        setHolding(false);
+        sfx.awaken();
+        setLog('내돈내산이야!! 5초간 무적 각성 고속 질주!');
+      }
+
+      function finishGame(result) {
+        resetInputs();
+        stopLoop();
+
+        var recordDist = Math.max(state.distance, state.maxRunDistance);
+        if (recordDist > state.bestM) {
+          state.bestM = round1(recordDist);
+          safeSetStorage(STORAGE_KEYS.best, state.bestM.toFixed(1));
+        }
+
+        if (result === 'clear') {
+          state.mode = 'clear';
+          state.distance = GOAL_M;
+          state.player.yM = GOAL_M;
+          state.cameraM = GOAL_M;
+          state.bestM = GOAL_M;
+          state.clears += 1;
+          safeSetStorage(STORAGE_KEYS.best, String(GOAL_M));
+          safeSetStorage(STORAGE_KEYS.clears, String(state.clears));
+          sfx.clear();
+          el.resultTag.textContent = '[CLEAR]';
+          el.resultTitle.textContent = '팝업 도착! 클리어';
+          el.resultTitle.className = 'modal-title safe';
+          el.resultDesc.textContent = '검열관을 모두 통과해 100m 성수동 팝업에 입성했습니다.';
+        } else {
+          state.mode = 'caught';
+          state.cameraM = state.player.yM;
+          sfx.caught();
+          el.resultTag.textContent = '[CAUGHT]';
+          el.resultTitle.textContent = '검열 적발!';
+          el.resultTitle.className = 'modal-title danger';
+          el.resultDesc.textContent = 'DANGER 상태에서 롱패딩 지퍼를 올리지 못했습니다.';
+        }
+
+        updateRecordsUI();
+        el.resDist.textContent = state.distance.toFixed(1) + 'm';
+        el.resBest.textContent = state.bestM.toFixed(1) + 'm';
+        el.resClears.textContent = state.clears + '회';
+        el.resMeta.textContent = getInspectorCount(state.distance) + '명 / ' + state.awakenCount + '회';
+        el.resItems.textContent = state.equipped.length + '개';
+        el.resultModal.classList.add('open');
+        render();
+      }
+
+      function pickThreeItems() {
+        var ownedIds = {};
+        for (var i = 0; i < state.equipped.length; i++) {
+          ownedIds[state.equipped[i].id] = true;
+        }
+        var fresh = ITEM_POOL.filter(function (item) { return !ownedIds[item.id]; });
+        var source = fresh.length >= 3 ? fresh.slice() : ITEM_POOL.slice();
+
+        for (var j = source.length - 1; j > 0; j--) {
+          var k = Math.floor(Math.random() * (j + 1));
+          var tmp = source[j];
+          source[j] = source[k];
+          source[k] = tmp;
+        }
+        return source.slice(0, 3);
+      }
+
+      function openChoiceModal() {
+        resetInputs();
+        state.mode = 'choice';
+        state.phase = 'safe';
+        state.phaseElapsed = 0;
+        state.phaseDuration = getSafeDuration();
+        sfx.pass();
+
+        var options = pickThreeItems();
+        el.choiceList.innerHTML = '';
+
+        options.forEach(function (item) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'choice-btn';
+          btn.setAttribute('data-item-id', item.id);
+          btn.setAttribute('data-slot', item.slot);
+
+          var leftWrap = document.createElement('span');
+          leftWrap.className = 'choice-left';
+
+          var slotSpan = document.createElement('span');
+          slotSpan.className = 'choice-slot';
+          slotSpan.textContent = SLOT_LABELS[item.slot] || item.slot;
+
+          var nameSpan = document.createElement('span');
+          nameSpan.className = 'choice-name';
+          nameSpan.textContent = item.name;
+
+          var bonusSpan = document.createElement('span');
+          bonusSpan.className = 'choice-bonus';
+          bonusSpan.textContent = '+' + item.bonus + '%';
+
+          leftWrap.appendChild(slotSpan);
+          leftWrap.appendChild(nameSpan);
+          btn.appendChild(leftWrap);
+          btn.appendChild(bonusSpan);
+          btn.addEventListener('click', function () {
+            selectItem(item);
+          });
+          el.choiceList.appendChild(btn);
+        });
+
+        setLog('검열 통과! 모자·상의·신발 착장을 선택하거나 패스하세요.');
+        el.choiceModal.classList.add('open');
+        render();
+      }
+
+      function selectItem(item) {
+        if (state.mode !== 'choice') return;
+        state.equipped.push(item);
+        if (item.slot && Object.prototype.hasOwnProperty.call(state.equippedSlots, item.slot)) {
+          state.equippedSlots[item.slot] = item;
+        }
+        renderChips();
+        sfx.equip();
+        el.choiceModal.classList.remove('open');
+        state.mode = 'playing';
+        state.phase = 'safe';
+        state.phaseElapsed = 0;
+        state.phaseDuration = getSafeDuration();
+        state.lastFrameTs = performance.now();
+        setLog('착장 완료: [' + SLOT_LABELS[item.slot] + '] ' + item.name + ' (+' + item.bonus + '%)');
+        render();
+      }
+
+      function passChoice() {
+        if (state.mode !== 'choice') return;
+        el.choiceModal.classList.remove('open');
+        state.mode = 'playing';
+        state.phase = 'safe';
+        state.phaseElapsed = 0;
+        state.phaseDuration = getSafeDuration();
+        state.lastFrameTs = performance.now();
+        setLog('패스했습니다. 계속 전진하세요.');
+        render();
+      }
+
+      function advancePhase(dt) {
+        if (state.phase === 'awaken') {
+          state.awakenRemain -= dt;
+          if (state.awakenRemain <= 0) {
+            state.awakenRemain = 0;
+            state.aggro = 0;
+            state.phase = 'safe';
+            state.phaseElapsed = 0;
+            state.phaseDuration = getSafeDuration();
+            setLog('각성 종료. 어그로 초기화, 다시 주행하세요.');
+          }
+          return;
+        }
+
+        state.phaseElapsed += dt;
+        if (state.phaseElapsed < state.phaseDuration) return;
+
+        if (state.phase === 'safe') {
+          state.phase = 'warn';
+          state.phaseElapsed = 0;
+          state.phaseDuration = PHASE_DURATIONS.warn;
+          sfx.warn();
+          setLog('WARN! 검열관 시선 집중! 롱패딩 숨기 준비.');
+        } else if (state.phase === 'warn') {
+          state.phase = 'danger';
+          state.phaseElapsed = 0;
+          state.phaseDuration = PHASE_DURATIONS.danger;
+          sfx.danger();
+          setLog('DANGER! 지금 Space 또는 롱패딩 숨기를 홀드하세요!');
+        } else if (state.phase === 'danger') {
+          if (state.isHolding) {
+            openChoiceModal();
+          } else {
+            finishGame('caught');
+          }
+        }
+      }
+
+      function loop(ts) {
+        if (!state.lastFrameTs) {
+          state.lastFrameTs = ts;
+        }
+        var dt = Math.min(0.05, Math.max(0, (ts - state.lastFrameTs) / 1000));
+        state.lastFrameTs = ts;
+
+        if (state.mode === 'playing') {
+          state.elapsedSec += dt;
+          updatePlayerAndCamera(dt);
+          if (state.mode === 'playing') {
+            advancePhase(dt);
+          }
+          if (state.mode === 'playing') {
+            render();
+          }
+        }
+
+        if (state.mode === 'playing' || state.mode === 'choice') {
+          state.rafId = window.requestAnimationFrame(loop);
+        } else {
+          state.rafId = null;
+        }
+      }
+
+      function startLoop() {
+        stopLoop();
+        state.lastFrameTs = performance.now();
+        state.rafId = window.requestAnimationFrame(loop);
+      }
+
+      function stopLoop() {
+        if (state.rafId !== null) {
+          window.cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      function resetRun() {
+        resetInputs();
+        state.mode = 'playing';
+        state.phase = 'safe';
+        state.distance = 0;
+        state.maxRunDistance = 0;
+        state.aggro = 0;
+        state.phaseElapsed = 0;
+        state.phaseDuration = PHASE_DURATIONS.safe;
+        state.awakenRemain = 0;
+        state.awakenCount = 0;
+        state.elapsedSec = 0;
+        state.equipped = [];
+        state.equippedSlots = { hat: null, top: null, shoes: null };
+        state.lastInspectorCount = 1;
+        state.player.x = 270;
+        state.player.yM = 0;
+        state.player.dir = 'up';
+        state.player.walkTimer = 0;
+        state.player.walkFrame = 0;
+        state.player.isMoving = false;
+        state.player.lastCollision = null;
+        state.cameraM = 0;
+
+        el.startModal.classList.remove('open');
+        el.choiceModal.classList.remove('open');
+        el.resultModal.classList.remove('open');
+
+        renderChips();
+        setLog('조이스틱 또는 방향키/WASD로 100m 팝업까지 이동하세요.');
+        render();
+        startLoop();
+      }
+
+      /* =====================================================================
+         INPUT BINDINGS (Virtual Joystick + Hold Button + PC Keyboard)
+         ===================================================================== */
+      function updateJoystickFromClient(clientX, clientY) {
+        var rect = el.joystickZone.getBoundingClientRect();
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        var maxR = rect.width * 0.36;
+        var dx = clientX - cx;
+        var dy = clientY - cy;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > maxR && dist > 0) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        input.joyX = maxR > 0 ? dx / maxR : 0;
+        input.joyY = maxR > 0 ? dy / maxR : 0;
+        el.joystickKnob.style.transform =
+          'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
+      }
+
+      el.joystickZone.addEventListener('pointerdown', function (e) {
+        if (state.mode !== 'playing') return;
+        e.preventDefault();
+        input.joyPointerId = e.pointerId;
+        if (el.joystickZone.setPointerCapture) {
+          try {
+            el.joystickZone.setPointerCapture(e.pointerId);
+          } catch (err) {}
+        }
+        el.joystickZone.classList.add('active');
+        updateJoystickFromClient(e.clientX, e.clientY);
+      });
+
+      el.joystickZone.addEventListener('pointermove', function (e) {
+        if (input.joyPointerId === null || e.pointerId !== input.joyPointerId) return;
+        e.preventDefault();
+        updateJoystickFromClient(e.clientX, e.clientY);
+      });
+
+      function onJoyEnd(e) {
+        if (input.joyPointerId !== null && e.pointerId !== undefined && e.pointerId !== input.joyPointerId) {
+          return;
+        }
+        input.joyPointerId = null;
+        input.joyX = 0;
+        input.joyY = 0;
+        el.joystickZone.classList.remove('active');
+        el.joystickKnob.style.transform = 'translate(0px, 0px)';
+      }
+
+      el.joystickZone.addEventListener('pointerup', onJoyEnd);
+      el.joystickZone.addEventListener('pointercancel', onJoyEnd);
+      el.joystickZone.addEventListener('lostpointercapture', onJoyEnd);
+      el.joystickZone.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+      /* Hold Hide Button */
+      el.holdBtn.addEventListener('pointerdown', function (e) {
+        if (state.mode !== 'playing') return;
+        e.preventDefault();
+        input.holdPointerId = e.pointerId;
+        if (el.holdBtn.setPointerCapture) {
+          try {
+            el.holdBtn.setPointerCapture(e.pointerId);
+          } catch (err) {}
+        }
+        setHolding(true);
+      });
+
+      function onHoldEnd(e) {
+        if (input.holdPointerId !== null && e.pointerId !== undefined && e.pointerId !== input.holdPointerId) {
+          return;
+        }
+        input.holdPointerId = null;
+        if (!input.spaceHeld) {
+          setHolding(false);
+        }
+      }
+
+      el.holdBtn.addEventListener('pointerup', onHoldEnd);
+      el.holdBtn.addEventListener('pointercancel', onHoldEnd);
+      el.holdBtn.addEventListener('lostpointercapture', onHoldEnd);
+      el.holdBtn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+      /* PC Keyboard: Arrow / WASD 4-direction + Space Hold Hide */
+      window.addEventListener('keydown', function (e) {
+        if (state.mode !== 'playing') return;
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          input.keys.up = true;
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault();
+          input.keys.down = true;
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          input.keys.left = true;
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          input.keys.right = true;
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          input.spaceHeld = true;
+          if (!e.repeat) {
+            setHolding(true);
+          }
+        }
+      });
+
+      window.addEventListener('keyup', function (e) {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+          input.keys.up = false;
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          input.keys.down = false;
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          input.keys.left = false;
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          input.keys.right = false;
+        } else if (e.code === 'Space') {
+          input.spaceHeld = false;
+          if (input.holdPointerId === null) {
+            setHolding(false);
+          }
+        }
+      });
+
+      el.soundBtn.addEventListener('click', function () {
+        state.soundOn = !state.soundOn;
+        safeSetStorage(STORAGE_KEYS.sound, state.soundOn ? 'on' : 'off');
+        updateSoundUI();
+        if (state.soundOn) sfx.step();
+      });
+
+      el.startBtn.addEventListener('click', resetRun);
+      el.restartBtn.addEventListener('click', resetRun);
+      el.passBtn.addEventListener('click', passChoice);
+
+      window.addEventListener('blur', resetInputs);
+      window.addEventListener('resize', renderCanvas);
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) resetInputs();
+      });
+
+      /* Initial Render */
+      initAssets();
+      updateSoundUI();
+      updateRecordsUI();
+      renderChips();
+      render();
+    })();
   </script>
 </body>
 </html>
