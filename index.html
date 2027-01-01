@@ -808,23 +808,25 @@
           width: 540,
           height: 960
         },
-        hero: {
-          key: 'hero',
-          path: '',
-          width: 48,
-          height: 48
+        playerSheet: {
+          key: 'playerSheet',
+          path: 'assets/player-sheet.webp',
+          width: 512,
+          height: 640,
+          frameWidth: 128,
+          frameHeight: 128,
+          cols: 4,
+          rows: 5
         },
-        heroCovered: {
-          key: 'heroCovered',
-          path: '',
-          width: 48,
-          height: 48
-        },
-        inspector: {
-          key: 'inspector',
-          path: '',
-          width: 48,
-          height: 48
+        inspectorSheet: {
+          key: 'inspectorSheet',
+          path: 'assets/inspector-sheet.webp',
+          width: 512,
+          height: 512,
+          frameWidth: 128,
+          frameHeight: 128,
+          cols: 4,
+          rows: 4
         },
         popupGoal: {
           key: 'popupGoal',
@@ -832,6 +834,21 @@
           width: 32,
           height: 32
         }
+      };
+
+      /* 스프라이트 시트 애니메이션 & 캐릭터 크기 미세 조정 설정 */
+      var PLAYER_SPRITE_SIZE = 80;        // 주인공 화면 출력 크기 (540px 월드 기준 px)
+      var INSPECTOR_SPRITE_SIZE = 80;     // 검열관 화면 출력 크기 (주인공과 동일한 2등신 SD 비율)
+      var PLAYER_WALK_FPS = 9;            // 주인공 걷기 애니메이션 속도 (프레임/초, 각성 시 1.5배)
+      var PLAYER_HIDE_DURATION = 0.12;    // 롱패딩 숨기 0→1→2→3 전환 총 시간 (초, 약 0.1~0.15초)
+      var INSPECTOR_WALK_FPS = 5.5;       // 검열관 순찰 걷기 애니메이션 속도 (프레임/초)
+
+      var SPRITE_ROW = {
+        down: 0,
+        up: 1,
+        left: 2,
+        right: 3,
+        hide: 4
       };
 
       /* 배경 세로 스크롤 및 도착지(GOAL / ENTRANCE) 오프셋 미세 조정 설정 */
@@ -1123,6 +1140,7 @@
           dir: 'up',     // up | down | left | right
           walkTimer: 0,
           walkFrame: 0,
+          hideAnimTime: 0,
           isMoving: false,
           stepSoundCd: 0,
           bumpSoundCd: 0,
@@ -1233,247 +1251,250 @@
         }
       }
 
-      /* Hero 2등신 SD (Head 8px + Body/Legs 8px = 16x16) */
+      /* Hero 2등신 SD (Head 8px + Body/Legs 8px = 16x16)
+         - 6:4 가르마펌(#3d2b1f + #5c4033 하이라이트 1~2px)
+         - 기본 착장: 흰 반팔티(#ffffff/#d0d0d8) + 중청 데님(#3b6ea5/#284d78) + 흰 운동화(#f0f0f5)
+         - 굵은 GBC 외곽선(#111111) */
       var HERO_SPRITES = {
         down: [
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHSSSSSSSSHO..',
+            '...OOOOO.OOOO...',
+            '..OHHLHHHHHLHO..',
+            '.OHHHHHHSSHHHHO.',
+            '.OHHSSSSSSSSHHO.',
             '..OOSOSOOOSOSO..',
             '..OSSSSSSSSSSO..',
             '...OSSMMMMSSO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '..OSTTTTTTTTSO..',
-            '..OSTTTTTTTTSO..',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '...OPPP..PPPO...',
-            '...OSSO..OSSO...',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '...OPPD..DPPO...',
+            '...OWWO..OWWO...',
             '...OOOO..OOOO...',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHSSSSSSSSHO..',
+            '...OOOOO.OOOO...',
+            '..OHHLHHHHHLHO..',
+            '.OHHHHHHSSHHHHO.',
+            '.OHHSSSSSSSSHHO.',
             '..OOSOSOOOSOSO..',
             '..OSSSSSSSSSSO..',
             '...OSSMMMMSSO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '..OSTTTTTTTTSO..',
-            '...OTTTTTTTTSO..',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '..OPPP....PPPO..',
-            '..OSSO....OSSO..',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '..OPPD....DPPO..',
+            '..OWWO....OWWO..',
             '..OOOO....OOOO..',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHSSSSSSSSHO..',
+            '...OOOOO.OOOO...',
+            '..OHHLHHHHHLHO..',
+            '.OHHHHHHSSHHHHO.',
+            '.OHHSSSSSSSSHHO.',
             '..OOSOSOOOSOSO..',
             '..OSSSSSSSSSSO..',
             '...OSSMMMMSSO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '..OSTTTTTTTTO...',
-            '..OSTTTTTTTTSO..',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '....OPPP.PPPO...',
-            '...OSSO...OSSO..',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '....OPPD.DPPO...',
+            '...OWWO...OWWO..',
             '...OOOO...OOOO..',
             '................'
           ]
         ],
         up: [
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHHHHHO..',
-            '..OHHHHHHHHHHO..',
+            '...OOOOOOOOOO...',
+            '..OHHHLHHHHHHO..',
+            '.OHHHHHHHHHHLHO.',
+            '.OHHHHHHHHHHHHO.',
+            '.OHHHHHHHHHHHHO.',
             '..OHHHHHHHHHHO..',
             '...OOHHHHHHOO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '..OSTTTTTTTTSO..',
-            '..OSTTTTTTTTSO..',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '...OPPP..PPPO...',
-            '...OSSO..OSSO...',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '...OPPD..DPPO...',
+            '...OWWO..OWWO...',
             '...OOOO..OOOO...',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHHHHHO..',
-            '..OHHHHHHHHHHO..',
+            '...OOOOOOOOOO...',
+            '..OHHHLHHHHHHO..',
+            '.OHHHHHHHHHHLHO.',
+            '.OHHHHHHHHHHHHO.',
+            '.OHHHHHHHHHHHHO.',
             '..OHHHHHHHHHHO..',
             '...OOHHHHHHOO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '..OSTTTTTTTTO...',
-            '...OTTTTTTTTSO..',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '...OPPP..PPPO...',
-            '...OSSO....OO...',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '...OPPD..DPPO...',
+            '...OWWO....OO...',
             '...OOOO.........',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHHHHHO..',
-            '..OHHHHHHHHHHO..',
+            '...OOOOOOOOOO...',
+            '..OHHHLHHHHHHO..',
+            '.OHHHHHHHHHHLHO.',
+            '.OHHHHHHHHHHHHO.',
+            '.OHHHHHHHHHHHHO.',
             '..OHHHHHHHHHHO..',
             '...OOHHHHHHOO...',
             '....OOOOOOOO....',
             '...OTTTTTTTTO...',
-            '...OTTTTTTTTSO..',
-            '..OSTTTTTTTTO...',
-            '...OTTTTTTTTO...',
-            '...OPPPPPPPPO...',
-            '...OPPP..PPPO...',
-            '...OO....OSSO...',
+            '..OGTTTTTTTTGO..',
+            '..OSTTTTTTGGSO..',
+            '...OPPPDDPPPO...',
+            '...OPPD..DPPO...',
+            '...OO....OWWO...',
             '.........OOOO...',
             '................'
           ]
         ],
         left: [
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OSSSSHHHHHHO..',
-            '..OSOSOHHHHHHO..',
-            '..OSSSSSSHHHHO..',
-            '...OSSSSSSHHO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHLHHHHHHHO..',
+            '.OHHHSSHHHHHLHO.',
+            '..OSSOSHHHHHHHO.',
+            '..OSSSSSSHHHHHO.',
+            '...OSSSSSSHHHO..',
+            '....OSSSSSHOO...',
+            '.....OOOOOOO....',
             '....OTTTTTTO....',
-            '...OTTTTTTTTO...',
-            '...OSTTTTTTTO...',
-            '....OTTTTTTO....',
-            '....OPPPPPPO....',
-            '....OPPPPPPO....',
-            '...OSSO..OSSO...',
+            '...OGTTTTTTGO...',
+            '...OSTTTTTGGO...',
+            '....OPPPDDPO....',
+            '....OPPD.DPO....',
+            '...OWWO..OWWO...',
             '...OOOO..OOOO...',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OSSSSHHHHHHO..',
-            '..OSOSOHHHHHHO..',
-            '..OSSSSSSHHHHO..',
-            '...OSSSSSSHHO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHLHHHHHHHO..',
+            '.OHHHSSHHHHHLHO.',
+            '..OSSOSHHHHHHHO.',
+            '..OSSSSSSHHHHHO.',
+            '...OSSSSSSHHHO..',
+            '....OSSSSSHOO...',
+            '.....OOOOOOO....',
             '....OTTTTTTO....',
-            '..OSTTTTTTTTO...',
-            '...OTTTTTTTO....',
-            '....OTTTTTTO....',
-            '...OPPP..PPPO...',
-            '..OPPP....PPPO..',
-            '..OSSO....OSSO..',
+            '..OGTTTTTTTGO...',
+            '..OSTTTTTTGGO...',
+            '...OPPD..DPPO...',
+            '..OPPD....DPPO..',
+            '..OWWO....OWWO..',
             '..OOOO....OOOO..',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OSSSSHHHHHHO..',
-            '..OSOSOHHHHHHO..',
-            '..OSSSSSSHHHHO..',
-            '...OSSSSSSHHO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHLHHHHHHHO..',
+            '.OHHHSSHHHHHLHO.',
+            '..OSSOSHHHHHHHO.',
+            '..OSSSSSSHHHHHO.',
+            '...OSSSSSSHHHO..',
+            '....OSSSSSHOO...',
+            '.....OOOOOOO....',
             '....OTTTTTTO....',
-            '...OTTTTTTTTSO..',
-            '...OTTTTTTTO....',
-            '....OTTTTTTO....',
-            '....OPPPPPPO....',
-            '....OPPPPPPO....',
-            '....OSSO.OSSO...',
+            '...OGTTTTTTGO...',
+            '...OTTTTTGGSO...',
+            '....OPPPDDPO....',
+            '....OPPD.DPO....',
+            '....OWWO.OWWO...',
             '....OOOO.OOOO...',
             '................'
           ]
         ],
         right: [
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHSSSSO..',
-            '..OHHHHHHOSOSO..',
-            '..OHHHHSSSSSSO..',
-            '...OHHSSSSSSO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHHHHHHLHHO..',
+            '.OHLHHHHHSSHHHO.',
+            '.OHHHHHHHSOSSO..',
+            '.OHHHHHSSSSSSO..',
+            '..OHHHSSSSSSO...',
+            '...OOHSSSSSO....',
+            '....OOOOOOO.....',
             '....OTTTTTTO....',
-            '...OTTTTTTTTO...',
-            '...OTTTTTTTSO...',
-            '....OTTTTTTO....',
-            '....OPPPPPPO....',
-            '....OPPPPPPO....',
-            '...OSSO..OSSO...',
+            '...OGTTTTTTGO...',
+            '...OGGTTTTTSO...',
+            '....OPDDPPPO....',
+            '....OPD.DPPO....',
+            '...OWWO..OWWO...',
             '...OOOO..OOOO...',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHSSSSO..',
-            '..OHHHHHHOSOSO..',
-            '..OHHHHSSSSSSO..',
-            '...OHHSSSSSSO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHHHHHHLHHO..',
+            '.OHLHHHHHSSHHHO.',
+            '.OHHHHHHHSOSSO..',
+            '.OHHHHHSSSSSSO..',
+            '..OHHHSSSSSSO...',
+            '...OOHSSSSSO....',
+            '....OOOOOOO.....',
             '....OTTTTTTO....',
-            '...OTTTTTTTTSO..',
-            '....OTTTTTTO....',
-            '....OTTTTTTO....',
-            '...OPPP..PPPO...',
-            '..OPPP....PPPO..',
-            '..OSSO....OSSO..',
+            '...OGTTTTTTTGO..',
+            '...OGGTTTTTTSO..',
+            '...OPPD..DPPO...',
+            '..OPPD....DPPO..',
+            '..OWWO....OWWO..',
             '..OOOO....OOOO..',
             '................'
           ],
           [
-            '....OOOOOOOO....',
-            '...OHHHHHHHHO...',
-            '..OHHHHHHSSSSO..',
-            '..OHHHHHHOSOSO..',
-            '..OHHHHSSSSSSO..',
-            '...OHHSSSSSSO...',
-            '....OOOOOOOO....',
+            '...OOOOOOOOOO...',
+            '..OHHHHHHHLHHO..',
+            '.OHLHHHHHSSHHHO.',
+            '.OHHHHHHHSOSSO..',
+            '.OHHHHHSSSSSSO..',
+            '..OHHHSSSSSSO...',
+            '...OOHSSSSSO....',
+            '....OOOOOOO.....',
             '....OTTTTTTO....',
-            '..OSTTTTTTTTO...',
-            '....OTTTTTTO....',
-            '....OTTTTTTO....',
-            '....OPPPPPPO....',
-            '....OPPPPPPO....',
-            '...OSSO.OSSO....',
+            '...OGTTTTTTGO...',
+            '...OSGGTTTTTO...',
+            '....OPDDPPPO....',
+            '....OPD.DPPO....',
+            '...OWWO.OWWO....',
             '...OOOO.OOOO....',
             '................'
           ]
         ],
-        /* 당당하게 지퍼를 코끝까지 올린 롱패딩 숨기 포즈 */
+        /* 당당하게 지퍼를 올린 검은 롱패딩 숨기 포즈 (지퍼 사이로 흰 티셔츠 살짝 노출) */
         covered: [
-          '....OOOOOOOO....',
-          '...OHHHHHHHHO...',
-          '..OHSSSSSSSSHO..',
+          '...OOOOO.OOOO...',
+          '..OHHLHHHHHLHO..',
+          '.OHHHHHHSSHHHHO.',
           '..OOSOSOOOSOSO..',
-          '..OCCCCCCCCCCO..',
-          '..OCCCCCZCCCCO..',
-          '..OCCCCCCCCCCO..',
+          '..OCCCCIICCCCO..',
+          '..OCCCCZICCCCO..',
+          '..OCKCCZCCKCCO..',
           '..OCCCCZCCCCCO..',
-          '..OCCCOZCOCCCO..',
+          '..OCKCOZCOKCCO..',
           '..OCCCCZCCCCCO..',
-          '..OCCCOZCOCCCO..',
+          '..OCKCOZCOKCCO..',
           '..OCCCCZCCCCCO..',
-          '..OCCCOZCOCCCO..',
+          '..OCKCOZCOKCCO..',
           '..OCCCCZCCCCCO..',
           '...OOOOOOOOOO...',
           '................'
@@ -1603,8 +1624,73 @@
         pole:    { O: '#1e1b24', G: '#6b7280', L: '#9ca3af', Y: '#e8b84b', D: '#2d3036' }
       };
 
-      /* Draw Hero with 4-dir animation + Hat/Top/Shoes equipment layers + Proud Zip-Up Hide */
+      /* Draw Hero with sprite sheet (4-dir walk + rapid 0->3 HIDE) and GBC pixel fallback */
       function drawHeroSprite(ctx, cx, cy, scale) {
+        var sheetRec = assetRegistry.playerSheet;
+        var hasSheet = Boolean(sheetRec && sheetRec.status === 'loaded' && sheetRec.img && sheetRec.img.naturalWidth > 0);
+
+        if (hasSheet) {
+          var meta = ASSETS.playerSheet;
+          var drawSize = Math.round(PLAYER_SPRITE_SIZE * scale);
+          var sdx = Math.round(cx - drawSize / 2);
+          var sdy = Math.round(cy - drawSize * 0.78);
+
+          /* Awaken aura */
+          if (state.phase === 'awaken') {
+            var sPulse = Math.floor(state.elapsedSec * 12) % 2 === 0;
+            ctx.strokeStyle = sPulse ? '#c084fc' : '#e8b84b';
+            ctx.lineWidth = Math.max(2, Math.round(3 * scale));
+            ctx.strokeRect(sdx + Math.round(drawSize * 0.14), sdy + Math.round(drawSize * 0.06), Math.round(drawSize * 0.72), Math.round(drawSize * 0.9));
+          }
+
+          var row;
+          var col;
+          if (state.isHolding) {
+            row = SPRITE_ROW.hide;
+            var hProg = PLAYER_HIDE_DURATION > 0 ? Math.min(1, state.player.hideAnimTime / PLAYER_HIDE_DURATION) : 1;
+            col = Math.min(3, Math.floor(hProg * 4));
+          } else {
+            row = SPRITE_ROW[state.player.dir] !== undefined ? SPRITE_ROW[state.player.dir] : SPRITE_ROW.down;
+            col = state.player.isMoving ? (state.player.walkFrame % 4) : 0;
+          }
+
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            sheetRec.img,
+            col * meta.frameWidth,
+            row * meta.frameHeight,
+            meta.frameWidth,
+            meta.frameHeight,
+            sdx,
+            sdy,
+            drawSize,
+            drawSize
+          );
+
+          if (state.isHolding) {
+            ctx.fillStyle = '#111111';
+            ctx.fillRect(Math.round(cx - 24 * scale), Math.round(sdy - 14 * scale), Math.round(48 * scale), Math.round(13 * scale));
+            ctx.strokeStyle = '#05d9e8';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(Math.round(cx - 24 * scale), Math.round(sdy - 14 * scale), Math.round(48 * scale), Math.round(13 * scale));
+            ctx.fillStyle = '#05d9e8';
+            ctx.font = 'bold ' + Math.max(9, Math.round(10 * scale)) + 'px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('ZIP! 당당', cx, sdy - 7 * scale);
+          } else if (state.phase === 'awaken') {
+            ctx.fillStyle = '#1e1b24';
+            ctx.fillRect(Math.round(cx - 42 * scale), Math.round(sdy - 15 * scale), Math.round(84 * scale), Math.round(14 * scale));
+            ctx.fillStyle = '#e8b84b';
+            ctx.font = 'bold ' + Math.max(9, Math.round(10 * scale)) + 'px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('내돈내산이야!!', cx, sdy - 8 * scale);
+          }
+          return;
+        }
+
+        /* Fallback: built-in 16x16 GBC pixel art when playerSheet is unloaded or failed */
         var spriteSize = Math.round(48 * scale);
         var px = spriteSize / 16;
         var dx = Math.round(cx - spriteSize / 2);
@@ -1622,50 +1708,49 @@
           ctx.strokeRect(dx - 3, dy - 3, spriteSize + 6, spriteSize + 6);
         }
 
-        /* External PNG sprite override if provided in ASSETS */
-        var extKey = state.isHolding ? 'heroCovered' : 'hero';
-        var extRec = assetRegistry[extKey];
-        if (extRec && extRec.status === 'loaded' && extRec.img) {
-          ctx.drawImage(extRec.img, dx, dy, spriteSize, spriteSize);
-          return;
-        }
-
         var hatItem = state.equippedSlots.hat;
         var topItem = state.equippedSlots.top;
         var shoesItem = state.equippedSlots.shoes;
 
-        var topColor = '#e8b84b'; // default --hero-young40
-        if (topItem) {
-          if (topItem.id === 'shell') topColor = '#05d9e8';
-          else if (topItem.id === 'ecobag') topColor = '#d4a373';
-          else if (topItem.id === 'matcha') topColor = '#68b684';
-          else if (topItem.id === 'tumbler') topColor = '#ff7eb6';
+        /* 기본 의상: 흰 반팔티(#ffffff/#d0d0d8) + 중청 데님(#3b6ea5/#284d78) + 흰 운동화(#f0f0f5) */
+        var topColor = '#ffffff';
+        var topShade = '#d0d0d8';
+        if (topItem && topItem.id === 'shell') {
+          topColor = '#05d9e8';
+          topShade = '#04a6b3';
         }
-        var pantsColor = (shoesItem && shoesItem.id === 'linen') ? '#e6dec8' : '#3b4252';
-        var shoeColor = (shoesItem && shoesItem.id === 'trail') ? '#ff2a6d' : (shoesItem && shoesItem.id === 'linen' ? '#6b4226' : '#f4efe6');
+        var pantsColor = (shoesItem && shoesItem.id === 'linen') ? '#e6dec8' : '#3b6ea5';
+        var pantsShade = (shoesItem && shoesItem.id === 'linen') ? '#c2b59b' : '#284d78';
+        var shoeColor = (shoesItem && shoesItem.id === 'trail') ? '#ff2a6d' : (shoesItem && shoesItem.id === 'linen' ? '#6b4226' : '#f0f0f5');
 
         var palette = {
-          O: '#1e1b24',
-          H: '#3a2d28',
-          S: '#f2c79d',
-          M: '#b56555',
-          T: topColor,
-          P: pantsColor,
-          C: '#252830', // long padding matte charcoal
-          Z: '#05d9e8'  // proud shiny zipper line!
+          O: '#111111', // GBC 굵은 검은 외곽선
+          H: '#3d2b1f', // 6:4 가르마펌 짙은 갈색 베이스
+          L: '#5c4033', // 가르마펌 하이라이트 (1~2px)
+          S: '#f2c79d', // 얼굴/팔 살색
+          M: '#b56555', // 입
+          T: topColor,  // 상의 베이스 (기본 흰 반팔티)
+          G: topShade,  // 상의 최소 명암 (#d0d0d8)
+          P: pantsColor,// 하의 베이스 (기본 중청 데님 #3b6ea5)
+          D: pantsShade,// 하의 그림자 (기본 데님 음영 #284d78)
+          W: shoeColor, // 신발 (기본 흰 운동화 #f0f0f5)
+          C: '#1c1e24', // 검은 롱패딩 베이스
+          K: '#2d313c', // 롱패딩 퀼팅 최소 명암
+          I: '#ffffff', // 롱패딩 지퍼 사이로 살짝 보이는 흰 티셔츠
+          Z: '#05d9e8'  // 지퍼 라인
         };
 
         var bobY = (!state.isHolding && state.player.isMoving && state.player.walkFrame % 2 === 1) ? -Math.round(px) : 0;
 
         if (state.isHolding) {
-          /* 당당하게 롱패딩 지퍼를 끝까지 올린 상태 */
+          /* 당당하게 롱패딩 지퍼를 올린 상태 (지퍼 사이로 흰 티셔츠 살짝 노출) */
           drawPixelGrid(ctx, HERO_SPRITES.covered, palette, dx, dy, px);
 
           /* Hat layer still visible above the zipped collar */
           drawHatOverlay(ctx, hatItem, 'down', dx, dy, px);
 
           /* Proud "ZIP!" tag above hero */
-          ctx.fillStyle = '#1e1b24';
+          ctx.fillStyle = '#111111';
           ctx.fillRect(Math.round(cx - 24 * scale), Math.round(dy - 16 * scale), Math.round(48 * scale), Math.round(13 * scale));
           ctx.strokeStyle = '#05d9e8';
           ctx.lineWidth = 1;
@@ -1682,20 +1767,8 @@
         var dir = state.player.dir;
         var frames = HERO_SPRITES[dir] || HERO_SPRITES.up;
         var fIdx = state.player.isMoving ? ([0, 1, 0, 2][state.player.walkFrame % 4]) : 0;
-        /* Separate shoes palette key so S stays skin and shoes get distinct color on row 13 */
         var frameGrid = frames[fIdx];
         drawPixelGrid(ctx, frameGrid, palette, dx, dy + bobY, px);
-
-        /* Recolor shoes row (row 13) with equipped shoeColor */
-        var shoeRow = frameGrid[13];
-        if (shoeRow) {
-          ctx.fillStyle = shoeColor;
-          for (var c = 0; c < shoeRow.length; c++) {
-            if (shoeRow[c] === 'S') {
-              ctx.fillRect(Math.round(dx + c * px), Math.round(dy + bobY + 13 * px), Math.ceil(px), Math.ceil(px));
-            }
-          }
-        }
 
         /* Equipment visual overlays (hat, top props) */
         drawHatOverlay(ctx, hatItem, dir, dx, dy + bobY, px);
@@ -1766,12 +1839,7 @@
         }
       }
 
-      function drawInspectorSprite(ctx, cx, cy, scale, slotIndex) {
-        var spriteSize = Math.round(44 * scale);
-        var px = spriteSize / 16;
-        var dx = Math.round(cx - spriteSize / 2);
-        var dy = Math.round(cy - spriteSize * 0.72);
-
+      function drawInspectorSprite(ctx, cx, cy, scale, slotIndex, patrolDir, isWalking) {
         /* Vision cone during warn / danger */
         if (state.phase === 'warn' || state.phase === 'danger') {
           ctx.save();
@@ -1789,14 +1857,53 @@
           ctx.restore();
         }
 
-        /* Ground shadow */
-        ctx.fillStyle = 'rgba(30, 27, 36, 0.5)';
-        ctx.fillRect(Math.round(cx - spriteSize * 0.3), Math.round(cy + spriteSize * 0.1), Math.round(spriteSize * 0.6), Math.round(spriteSize * 0.14));
+        var sheetRec = assetRegistry.inspectorSheet;
+        var hasSheet = Boolean(sheetRec && sheetRec.status === 'loaded' && sheetRec.img && sheetRec.img.naturalWidth > 0);
+        var badgeTopY;
 
-        var extRec = assetRegistry.inspector;
-        if (extRec && extRec.status === 'loaded' && extRec.img) {
-          ctx.drawImage(extRec.img, dx, dy, spriteSize, spriteSize);
+        if (hasSheet) {
+          var meta = ASSETS.inspectorSheet;
+          var drawSize = Math.round(INSPECTOR_SPRITE_SIZE * scale);
+          var sdx = Math.round(cx - drawSize / 2);
+          var sdy = Math.round(cy - drawSize * 0.78);
+          badgeTopY = sdy;
+
+          var faceDir = (state.phase === 'warn' || state.phase === 'danger' || state.phase === 'awaken')
+            ? 'down'
+            : (patrolDir || 'down');
+          var row = SPRITE_ROW[faceDir] !== undefined ? SPRITE_ROW[faceDir] : SPRITE_ROW.down;
+          var col = 0;
+          if (state.phase === 'danger') {
+            col = [0, 1, 0, 3][Math.floor(state.elapsedSec * INSPECTOR_WALK_FPS + slotIndex) % 4];
+          } else if (state.phase === 'safe' && isWalking) {
+            col = Math.floor(state.elapsedSec * INSPECTOR_WALK_FPS + slotIndex) % 4;
+          } else {
+            col = 0;
+          }
+
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(
+            sheetRec.img,
+            col * meta.frameWidth,
+            row * meta.frameHeight,
+            meta.frameWidth,
+            meta.frameHeight,
+            sdx,
+            sdy,
+            drawSize,
+            drawSize
+          );
         } else {
+          /* Fallback: built-in 16x16 GBC inspector sprite */
+          var spriteSize = Math.round(44 * scale);
+          var px = spriteSize / 16;
+          var dx = Math.round(cx - spriteSize / 2);
+          var dy = Math.round(cy - spriteSize * 0.72);
+          badgeTopY = dy;
+
+          ctx.fillStyle = 'rgba(30, 27, 36, 0.5)';
+          ctx.fillRect(Math.round(cx - spriteSize * 0.3), Math.round(cy + spriteSize * 0.1), Math.round(spriteSize * 0.6), Math.round(spriteSize * 0.14));
+
           var isScan = state.phase === 'danger';
           var grid = isScan ? INSPECTOR_SPRITE.scan : INSPECTOR_SPRITE.normal;
           var pal = {
@@ -1817,12 +1924,12 @@
         var badgeText = state.phase === 'awaken' ? 'STUN' : state.phase === 'danger' ? 'SCAN!' : state.phase === 'warn' ? '!' : '1020';
         var badgeColor = state.phase === 'awaken' ? '#c084fc' : state.phase === 'danger' ? '#ff2a6d' : state.phase === 'warn' ? '#e8b84b' : '#f2f2f7';
         ctx.fillStyle = '#1e1b24';
-        ctx.fillRect(Math.round(cx - 18 * scale), Math.round(dy - 14 * scale), Math.round(36 * scale), Math.round(12 * scale));
+        ctx.fillRect(Math.round(cx - 18 * scale), Math.round(badgeTopY - 12 * scale), Math.round(36 * scale), Math.round(12 * scale));
         ctx.fillStyle = badgeColor;
         ctx.font = 'bold ' + Math.max(8, Math.round(9 * scale)) + 'px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, cx, dy - 8 * scale);
+        ctx.fillText(badgeText, cx, badgeTopY - 6 * scale);
       }
 
       /* =====================================================================
@@ -1971,10 +2078,14 @@
             : [{ x: 174, offY: -132 }, { x: 270, offY: -146 }, { x: 366, offY: -122 }];
 
         for (var j = 0; j < insSlots.length; j++) {
-          var sway = Math.sin(state.elapsedSec * (1.3 + j * 0.35) + j * 1.7) * 18;
+          var phaseArg = state.elapsedSec * (1.3 + j * 0.35) + j * 1.7;
+          var sway = Math.sin(phaseArg) * 18;
+          var swayVel = Math.cos(phaseArg);
+          var insDir = swayVel > 0.2 ? 'right' : swayVel < -0.2 ? 'left' : 'down';
+          var insWalking = state.mode === 'playing' && Math.abs(swayVel) > 0.2;
           var insX = Math.max(WALK_MIN_X + 18, Math.min(WALK_MAX_X - 18, insSlots[j].x + sway));
           var insSy = Math.max(Math.round(115 * scale), Math.round(playerAnchorScreenY + insSlots[j].offY * scale));
-          drawQueue.push({ kind: 'inspector', y: insSy, slot: j + 1, sx: Math.round(insX * scale), sy: insSy });
+          drawQueue.push({ kind: 'inspector', y: insSy, slot: j + 1, sx: Math.round(insX * scale), sy: insSy, dir: insDir, walking: insWalking });
         }
 
         /* 4) Layer 3: Hero (2등신 SD) */
@@ -1998,7 +2109,7 @@
             var oPal = OBSTACLE_PALETTES[item.obs.type] || OBSTACLE_PALETTES.cone;
             drawPixelGrid(ctx, oGrid, oPal, ox, oy, Math.max(ow, oh) / 16);
           } else if (item.kind === 'inspector') {
-            drawInspectorSprite(ctx, item.sx, item.sy, scale, item.slot);
+            drawInspectorSprite(ctx, item.sx, item.sy, scale, item.slot, item.dir, item.walking);
           } else if (item.kind === 'hero') {
             drawHeroSprite(ctx, item.sx, item.sy, scale);
           }
@@ -2055,6 +2166,12 @@
         if (p.stepSoundCd > 0) p.stepSoundCd -= dt;
         if (p.bumpSoundCd > 0) p.bumpSoundCd -= dt;
 
+        if (state.isHolding) {
+          p.hideAnimTime = Math.min(PLAYER_HIDE_DURATION, p.hideAnimTime + dt);
+        } else {
+          p.hideAnimTime = 0;
+        }
+
         var awaken = state.phase === 'awaken';
         var canMove = state.mode === 'playing' && (!state.isHolding || awaken);
         var vec = canMove ? getMoveVector() : { dx: 0, dy: 0 };
@@ -2072,7 +2189,7 @@
           }
 
           /* Walk cycle frame tick */
-          p.walkTimer += dt * (awaken ? 14 : 9);
+          p.walkTimer += dt * (awaken ? PLAYER_WALK_FPS * 1.5 : PLAYER_WALK_FPS);
           if (p.walkTimer >= 1) {
             p.walkTimer -= 1;
             p.walkFrame = (p.walkFrame + 1) % 4;
@@ -2218,6 +2335,7 @@
         if (state.mode !== 'playing' && next) return;
         if (state.isHolding === next) return;
         state.isHolding = next;
+        state.player.hideAnimTime = 0;
         if (next) {
           sfx.zip();
         }
@@ -2472,6 +2590,7 @@
         state.player.dir = 'up';
         state.player.walkTimer = 0;
         state.player.walkFrame = 0;
+        state.player.hideAnimTime = 0;
         state.player.isMoving = false;
         state.player.lastCollision = null;
         state.cameraM = 0;
