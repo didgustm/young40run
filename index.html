@@ -851,6 +851,46 @@
         hide: 4
       };
 
+      /* 검열관 머리 위 상태 문구 (성수동 현장감 랜덤 문구 & ? 유지 시간) */
+      var INSPECTOR_IDLE_PHRASES = [
+        '릴스 찍는 중..',
+        '웨이팅 중..',
+        '오픈런 대기..',
+        '스토리 올리는 중',
+        'OOTD 찍는 중',
+        '팝업 줄 서는 중'
+      ];
+      var INSPECTOR_PHRASE_INTERVAL = 5.5;
+      var INSPECTOR_CONFUSED_DURATION = 1.6;
+
+      /* =====================================================================
+         검열관 고정 배치 · 3구간 밀도 · 시야 길이 · 회전 속도 난이도 조정 상수
+         ===================================================================== */
+      var INSPECTOR_SAFE_START_M = 10;      // 출발 직후 안전지대 (0 ~ 10m 검열관 미배치)
+      var INSPECTOR_END_M = 95;             // 마지막 검열관 배치 한계 (95 ~ 100m 팝업 입구 여유)
+      var INSPECTOR_LEFT_X = 160;           // 좌측 인도 검열관 고정 X 좌표 (540px 월드 기준)
+      var INSPECTOR_RIGHT_X = 380;          // 우측 인도 검열관 고정 X 좌표 (540px 월드 기준)
+
+      /* 구간 경계(m) 및 배치 간격(m) — 간격이 작을수록 밀도 상승 */
+      var ZONE_EARLY_END_M = 35;            // 초반 구간 종료 (진행도 0 ~ 35%)
+      var ZONE_MID_END_M = 70;              // 중반 구간 종료 (진행도 35 ~ 70%, 이후 70 ~ 95% 후반)
+      var ZONE_EARLY_SPACING_M = 14.0;      // 초반 배치 간격 (넓음)
+      var ZONE_MID_SPACING_M = 10.0;        // 중반 배치 간격 (보통, 좌/우 지그재그)
+      var ZONE_LATE_SPACING_M = 5.5;        // 후반 배치 간격 (좁음, 팝업 앞 고밀도)
+
+      /* 구간별 시야 회전 속도 (rad/s) — 클수록 빠르게 좌우 왕복 */
+      var ZONE_EARLY_ROT_SPEED = 0.75;      // 초반 회전 속도 (느림)
+      var ZONE_MID_ROT_SPEED = 1.25;        // 중반 회전 속도 (보통)
+      var ZONE_LATE_ROT_SPEED = 1.95;       // 후반 회전 속도 (빠름)
+
+      /* 시야 길이 · 시야각 · 판정 타이밍 · 엇박자 위상차 */
+      var INSPECTOR_VISION_RANGE = 175;     // 시야 부채꼴 길이 (540px 월드 기준 px)
+      var INSPECTOR_VISION_HALF_DEG = 24;   // 시야 부채꼴 반각 (도, 전체 시야각 48도)
+      var INSPECTOR_SWEEP_HALF_DEG = 58;    // 시야 좌우 왕복 회전 반각 (도, 도로 방향 ±58도)
+      var INSPECTOR_DETECT_GRACE = 0.85;    // 시야 노출 후 적발까지 유예 시간 (초)
+      var INSPECTOR_HIDE_PASS_TIME = 0.75;  // 시야 내 롱패딩 숨기 유지 시 검열 통과 시간 (초)
+      var INSPECTOR_PHASE_STAGGER = 1.85;   // 인접 검열관 회전 위상차 (rad, 억까 방지 엇박자)
+
       /* 배경 세로 스크롤 및 도착지(GOAL / ENTRANCE) 오프셋 미세 조정 설정 */
       var BG_SCROLL_PX_PER_METER = 36;    // 1m 전진당 배경 스크롤 픽셀 수 (540px 월드 기준)
       var BG_GOAL_ENTRANCE_RATIO = 0.34;  // bg-goal.webp 내 'GOAL / ENTRANCE' 세로 위치 비율
@@ -864,6 +904,8 @@
       var WALK_MAX_X = 402;               // 우측 건물 벽 경계
       var PLAYER_HALF_W = 16;             // 플레이어 충돌 히트박스 반폭
       var PLAYER_HALF_H = 14;             // 플레이어 충돌 히트박스 반높이
+      var INSPECTOR_HALF_W = 16;          // 검열관(사람) 충돌 히트박스 반폭
+      var INSPECTOR_HALF_H = 14;          // 검열관(사람) 충돌 히트박스 반높이
       var PLAYER_SPEED_M = 9.0;           // 일반 이동 속도 (m/s)
       var AWAKEN_SPEED_M = 20.0;          // 각성 이동 속도 (m/s)
       var PLAYER_SPEED_X = 215;           // 좌우 이동 속도 (월드 px/s)
@@ -903,6 +945,26 @@
         { id: 'tumbler', name: '대용량 텀블러', slot: 'top', bonus: 6 },
         { id: 'trail',   name: '살로몬 트레일화', slot: 'shoes', bonus: 6 },
         { id: 'linen',   name: '리넨 팬츠+로퍼', slot: 'shoes', bonus: 4 }
+      ];
+
+      /* 배경 이미지(540x960)에 그려진 전봇대·가로등·쓰레기통 바닥 충돌체(1칸 기준) + 전경 기둥 가림 영역 */
+      var BG_TILE_H_WORLD = 960;
+      var BG_ALLEY_PROPS = [
+        { type: 'pole',  x: 378, imgY: 92,  hw: 11, hh: 14, occX: 372, occY: 0,   occW: 13, occH: 94  },  // 우측 상단 전봇대 (1칸)
+        { type: 'box',   x: 392, imgY: 180, hw: 10, hh: 14 },                                               // 우측 배전함
+        { type: 'lamp',  x: 171, imgY: 226, hw: 9,  hh: 12, occX: 167, occY: 112, occW: 9,  occH: 114 },  // 좌측 가로등 1
+        { type: 'pole',  x: 378, imgY: 472, hw: 11, hh: 14, occX: 372, occY: 318, occW: 13, occH: 154 },  // 우측 중앙 전봇대 (1칸)
+        { type: 'lamp',  x: 171, imgY: 600, hw: 9,  hh: 12, occX: 167, occY: 486, occW: 9,  occH: 114 },  // 좌측 가로등 2
+        { type: 'pole',  x: 378, imgY: 810, hw: 11, hh: 14, occX: 372, occY: 650, occW: 13, occH: 160 },  // 우측 하단 전봇대 (1칸)
+        { type: 'trash', x: 148, imgY: 880, hw: 11, hh: 12 },                                               // 좌측 쓰레기통
+        { type: 'lamp',  x: 171, imgY: 942, hw: 9,  hh: 12, occX: 167, occY: 828, occW: 9,  occH: 114 }   // 좌측 가로등 3
+      ];
+      var BG_GOAL_PROPS = [
+        { type: 'pole',  x: 378, imgY: 472, hw: 11, hh: 14, occX: 372, occY: 318, occW: 13, occH: 154 },  // 팝업 앞 우측 전봇대 (1칸)
+        { type: 'lamp',  x: 171, imgY: 600, hw: 9,  hh: 12, occX: 167, occY: 486, occW: 9,  occH: 114 },  // 좌측 가로등 1
+        { type: 'pole',  x: 378, imgY: 810, hw: 11, hh: 14, occX: 372, occY: 650, occW: 13, occH: 160 },  // 우측 하단 전봇대 (1칸)
+        { type: 'trash', x: 148, imgY: 880, hw: 11, hh: 12 },                                               // 좌측 쓰레기통
+        { type: 'lamp',  x: 171, imgY: 942, hw: 9,  hh: 12, occX: 167, occY: 828, occW: 9,  occH: 114 }   // 좌측 가로등 2
       ];
 
       /* 성수동 골목 길거리 장애물 (도로·인도 경계에 배치, 항상 통과 폭 확보) */
@@ -1128,6 +1190,12 @@
         equipped: [],
         equippedSlots: { hat: null, top: null, shoes: null },
         lastInspectorCount: 1,
+        inspectors: [],
+        bgColliders: [],
+        maxAlertRatio: 0,
+        maxAlertRemain: 0,
+        maxHideRatio: 0,
+        maxHideRemain: 0,
         bestM: round1(readNumberSetting(STORAGE_KEYS.best)),
         clears: Math.floor(readNumberSetting(STORAGE_KEYS.clears)),
         soundOn: readSoundSetting(),
@@ -1839,24 +1907,295 @@
         }
       }
 
-      function drawInspectorSprite(ctx, cx, cy, scale, slotIndex, patrolDir, isWalking) {
-        /* Vision cone during warn / danger */
-        if (state.phase === 'warn' || state.phase === 'danger') {
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          var coneH = Math.round((state.phase === 'danger' ? 190 : 120) * scale);
-          var coneW = Math.round((state.phase === 'danger' ? 95 : 60) * scale);
-          ctx.lineTo(cx - coneW, cy + coneH);
-          ctx.lineTo(cx + coneW, cy + coneH);
-          ctx.closePath();
-          ctx.fillStyle = state.phase === 'danger'
-            ? 'rgba(255, 42, 109, 0.24)'
-            : 'rgba(232, 184, 75, 0.16)';
-          ctx.fill();
-          ctx.restore();
+      function normalizeAngle(rad) {
+        while (rad > Math.PI) rad -= Math.PI * 2;
+        while (rad < -Math.PI) rad += Math.PI * 2;
+        return rad;
+      }
+
+      function lerpAngle(cur, target, t) {
+        return normalizeAngle(cur + normalizeAngle(target - cur) * Math.min(1, t));
+      }
+
+      function angleToDir(rad) {
+        var a = normalizeAngle(rad);
+        if (a >= -Math.PI * 0.25 && a <= Math.PI * 0.25) return 'right';
+        if (a > Math.PI * 0.25 && a <= Math.PI * 0.75) return 'down';
+        if (a < -Math.PI * 0.25 && a >= -Math.PI * 0.75) return 'up';
+        return 'left';
+      }
+
+      function pickRandomPhrase(exclude) {
+        var next = INSPECTOR_IDLE_PHRASES[Math.floor(Math.random() * INSPECTOR_IDLE_PHRASES.length)];
+        for (var t = 0; t < 6 && next === exclude; t++) {
+          next = INSPECTOR_IDLE_PHRASES[Math.floor(Math.random() * INSPECTOR_IDLE_PHRASES.length)];
+        }
+        return next;
+      }
+
+      /* 배경 타일(bg-goal / 반복 bg-alley)에 그려진 전봇대·가로등의 월드 좌표 충돌체 생성 */
+      function buildBgColliders() {
+        var list = [];
+        var entranceImgY = BG_TILE_H_WORLD * BG_GOAL_ENTRANCE_RATIO;
+
+        function pushProp(prop, imgYTotal, src, tileK) {
+          var yM = GOAL_M - (imgYTotal - entranceImgY) / BG_SCROLL_PX_PER_METER;
+          if (yM < -2 || yM > GOAL_M - 1) return;
+          list.push({
+            type: prop.type,
+            src: src,
+            tileK: tileK,
+            x: prop.x,
+            yM: yM,
+            yPx: yM * BG_SCROLL_PX_PER_METER,
+            hw: prop.hw,
+            hh: prop.hh,
+            occX: prop.occX || 0,
+            occY: prop.occY || 0,
+            occW: prop.occW || 0,
+            occH: prop.occH || 0
+          });
         }
 
+        for (var g = 0; g < BG_GOAL_PROPS.length; g++) {
+          pushProp(BG_GOAL_PROPS[g], BG_GOAL_PROPS[g].imgY, 'goal', -1);
+        }
+
+        var maxTiles = Math.ceil((GOAL_M * BG_SCROLL_PX_PER_METER + BG_TILE_H_WORLD) / BG_TILE_H_WORLD) + 1;
+        for (var k = 0; k <= maxTiles; k++) {
+          var baseImgY = BG_TILE_H_WORLD * (k + 1);
+          for (var a = 0; a < BG_ALLEY_PROPS.length; a++) {
+            pushProp(BG_ALLEY_PROPS[a], baseImgY + BG_ALLEY_PROPS[a].imgY, 'alley', k);
+          }
+        }
+        return list;
+      }
+
+      /* 3구간(0~35% 초반 / 35~70% 중반 지그재그 / 70~95% 후반 고밀도) 고정 검열관 맵 생성 */
+      function generateWorldInspectors() {
+        var list = [];
+        var idx = 0;
+        var sweepHalfRad = (INSPECTOR_SWEEP_HALF_DEG * Math.PI) / 180;
+        var visionHalfRad = (INSPECTOR_VISION_HALF_DEG * Math.PI) / 180;
+
+        function pushInspector(yM, zone, side, rotSpeed) {
+          /* 장애물 및 배경 전봇대·가로등과 겹치지 않도록 동일 측면이면 살짝 보정 */
+          var x = side === 'left' ? INSPECTOR_LEFT_X : INSPECTOR_RIGHT_X;
+          for (var tries = 0; tries < 4; tries++) {
+            var overlap = false;
+            for (var o = 0; o < WORLD_OBSTACLES.length; o++) {
+              var obs = WORLD_OBSTACLES[o];
+              if (Math.abs(obs.x - x) < 42 && Math.abs(obs.yM - yM) < 1.6) {
+                overlap = true;
+                break;
+              }
+            }
+            if (!overlap) {
+              for (var b = 0; b < state.bgColliders.length; b++) {
+                var bgc = state.bgColliders[b];
+                if (Math.abs(bgc.x - x) < 34 && Math.abs(bgc.yM - yM) < 1.8) {
+                  overlap = true;
+                  break;
+                }
+              }
+            }
+            if (!overlap) break;
+            yM = Math.min(INSPECTOR_END_M, round1(yM + 1.8));
+          }
+          /* 좌측 인도는 도로 우측(0 rad), 우측 인도는 도로 좌측(PI rad)을 기준으로 왕복 스캔 */
+          var baseAngle = side === 'left' ? 0 : Math.PI;
+          /* 인접 검열관끼리 영구적으로 도로를 막지 않도록 엇박자 위상 + 방향 교차 */
+          var phaseOffset = (idx * INSPECTOR_PHASE_STAGGER) % (Math.PI * 2);
+          var sweepSign = (idx % 2 === 0) ? 1 : -1;
+          var initAngle = normalizeAngle(baseAngle + Math.sin(phaseOffset) * sweepHalfRad * sweepSign);
+
+          list.push({
+            id: idx,
+            zone: zone,
+            side: side,
+            x: x,
+            yM: round1(yM),
+            baseAngle: baseAngle,
+            rotSpeed: rotSpeed,
+            phaseOffset: phaseOffset,
+            sweepSign: sweepSign,
+            sweepHalfRad: sweepHalfRad,
+            visionRange: INSPECTOR_VISION_RANGE,
+            visionHalfRad: visionHalfRad,
+            currentAngle: initAngle,
+            dir: angleToDir(initAngle),
+            state: 'idle',           // idle | alert | confused
+            alertTimer: 0,
+            hidePassTimer: 0,
+            wasHiddenInCone: false,
+            confusedTimer: 0,
+            passImmunity: 0,
+            rewarded: false,
+            phrase: pickRandomPhrase(idx > 0 ? list[idx - 1].phrase : null),
+            phraseTimer: INSPECTOR_PHRASE_INTERVAL * (0.75 + (idx % 4) * 0.2)
+          });
+          idx += 1;
+        }
+
+        /* 1) 초반 구간 (안전지대 이후 ~ 35%): 넓은 간격, 느린 시야 회전 */
+        var y = INSPECTOR_SAFE_START_M + 2.0;
+        var sideToggle = 0;
+        while (y <= ZONE_EARLY_END_M - 2.0) {
+          pushInspector(y, 1, sideToggle % 2 === 0 ? 'left' : 'right', ZONE_EARLY_ROT_SPEED);
+          sideToggle += 1;
+          y += ZONE_EARLY_SPACING_M;
+        }
+
+        /* 2) 중반 구간 (35% ~ 70%): 좌/우 인도 교차(지그재그), 보통 간격·보통 속도 */
+        y = Math.max(ZONE_EARLY_END_M + 3.0, y);
+        while (y <= ZONE_MID_END_M - 1.5) {
+          pushInspector(y, 2, sideToggle % 2 === 0 ? 'left' : 'right', ZONE_MID_ROT_SPEED);
+          sideToggle += 1;
+          y += ZONE_MID_SPACING_M;
+        }
+
+        /* 3) 후반 구간 (70% ~ 95%, 팝업스토어 앞): 좁은 간격(고밀도 2~3명 근접), 빠른 시야 회전 */
+        y = Math.max(ZONE_MID_END_M + 3.5, y);
+        while (y <= INSPECTOR_END_M) {
+          pushInspector(y, 3, sideToggle % 2 === 0 ? 'left' : 'right', ZONE_LATE_ROT_SPEED);
+          sideToggle += 1;
+          y += ZONE_LATE_SPACING_M;
+        }
+
+        return list;
+      }
+
+      function drawInspectorBubble(ctx, cx, badgeTopY, scale, viewW, ins) {
+        var isAwaken = state.phase === 'awaken';
+        var isAlert = !isAwaken && ins.state === 'alert';
+        var isConfused = !isAwaken && ins.state === 'confused';
+
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+
+        if (isAlert || isConfused) {
+          /* 포켓몬스터 감성 굵은 '!' (발견) / '?' (숨기 성공·시야 놓침) 레트로 말풍선 */
+          var sym = isAlert ? '!' : '?';
+          var symColor = isAlert ? '#ff2a6d' : '#05d9e8';
+          var bounce = isAlert
+            ? Math.round(Math.abs(Math.sin(state.elapsedSec * 14)) * -3 * scale)
+            : 0;
+          var boxW = Math.max(20, Math.round(24 * scale));
+          var boxH = Math.max(20, Math.round(24 * scale));
+          var bx = Math.max(4, Math.min(viewW - boxW - 4, Math.round(cx - boxW / 2)));
+          var by = Math.round(badgeTopY - boxH - 4 * scale + bounce);
+          var tailX = Math.max(bx + 5, Math.min(bx + boxW - 5, Math.round(cx)));
+
+          ctx.fillStyle = isAlert ? '#f4efe6' : 'rgba(20, 20, 28, 0.92)';
+          ctx.fillRect(bx, by, boxW, boxH);
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bx, by, boxW, boxH);
+
+          ctx.fillStyle = '#111111';
+          ctx.fillRect(tailX - 3, by + boxH, 6, 3);
+          ctx.fillRect(tailX - 1, by + boxH + 3, 2, 2);
+          ctx.fillStyle = isAlert ? '#f4efe6' : 'rgba(20, 20, 28, 0.92)';
+          ctx.fillRect(tailX - 2, by + boxH - 1, 4, 2);
+
+          ctx.font = '900 ' + Math.max(14, Math.round(17 * scale)) + 'px monospace';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 3;
+          ctx.strokeText(sym, bx + boxW / 2, by + boxH / 2 + 1);
+          ctx.fillStyle = symColor;
+          ctx.fillText(sym, bx + boxW / 2, by + boxH / 2 + 1);
+          ctx.restore();
+          return;
+        }
+
+        if (isAwaken) {
+          var sBoxW = Math.max(34, Math.round(40 * scale));
+          var sBoxH = Math.max(14, Math.round(15 * scale));
+          var sbx = Math.max(4, Math.min(viewW - sBoxW - 4, Math.round(cx - sBoxW / 2)));
+          var sby = Math.round(badgeTopY - sBoxH - 3 * scale);
+          ctx.fillStyle = 'rgba(20, 18, 28, 0.9)';
+          ctx.fillRect(sbx, sby, sBoxW, sBoxH);
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sbx, sby, sBoxW, sBoxH);
+          ctx.font = 'bold ' + Math.max(9, Math.round(10 * scale)) + 'px monospace';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2.5;
+          ctx.strokeText('STUN', sbx + sBoxW / 2, sby + sBoxH / 2 + 0.5);
+          ctx.fillStyle = '#c084fc';
+          ctx.fillText('STUN', sbx + sBoxW / 2, sby + sBoxH / 2 + 0.5);
+          ctx.restore();
+          return;
+        }
+
+        /* 대기/순찰 상태 (IDLE): 성수동 현장감 랜덤 문구 */
+        var phrase = ins.phrase || INSPECTOR_IDLE_PHRASES[0];
+        var fontSize = Math.max(9, Math.round(10.5 * scale));
+        ctx.font = '700 ' + fontSize + 'px ui-monospace, Menlo, Consolas, monospace';
+        var padX = Math.max(5, Math.round(6 * scale));
+        var textW = Math.ceil(ctx.measureText(phrase).width);
+        var pBoxW = textW + padX * 2;
+        var pBoxH = Math.max(16, Math.round(18 * scale));
+        var pbx = Math.max(4, Math.min(viewW - pBoxW - 4, Math.round(cx - pBoxW / 2)));
+        var pby = Math.round(badgeTopY - pBoxH - 4 * scale);
+        var pTailX = Math.max(pbx + 5, Math.min(pbx + pBoxW - 5, Math.round(cx)));
+
+        ctx.fillStyle = 'rgba(17, 17, 24, 0.86)';
+        ctx.fillRect(pbx, pby, pBoxW, pBoxH);
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pbx, pby, pBoxW, pBoxH);
+        ctx.strokeStyle = 'rgba(244, 239, 230, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pbx + 1, pby + 1, pBoxW - 2, pBoxH - 2);
+
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(pTailX - 3, pby + pBoxH, 6, 3);
+        ctx.fillStyle = 'rgba(17, 17, 24, 0.86)';
+        ctx.fillRect(pTailX - 2, pby + pBoxH - 1, 4, 2);
+
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 2.5;
+        ctx.strokeText(phrase, pbx + pBoxW / 2, pby + pBoxH / 2 + 0.5);
+        ctx.fillStyle = '#f4efe6';
+        ctx.fillText(phrase, pbx + pBoxW / 2, pby + pBoxH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      function drawInspectorVisionCone(ctx, cx, cy, scale, ins) {
+        var r = Math.round(ins.visionRange * scale);
+        var a0 = ins.currentAngle - ins.visionHalfRad;
+        var a1 = ins.currentAngle + ins.visionHalfRad;
+        var isAwaken = state.phase === 'awaken';
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.closePath();
+
+        if (isAwaken) {
+          ctx.fillStyle = 'rgba(192, 132, 252, 0.10)';
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.25)';
+        } else if (ins.state === 'alert') {
+          ctx.fillStyle = 'rgba(255, 42, 109, 0.34)';
+          ctx.strokeStyle = 'rgba(255, 42, 109, 0.85)';
+        } else if (ins.state === 'confused') {
+          ctx.fillStyle = 'rgba(5, 217, 232, 0.18)';
+          ctx.strokeStyle = 'rgba(5, 217, 232, 0.55)';
+        } else {
+          ctx.fillStyle = 'rgba(232, 184, 75, 0.16)';
+          ctx.strokeStyle = 'rgba(244, 239, 230, 0.32)';
+        }
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawInspectorSprite(ctx, cx, cy, scale, viewW, ins) {
         var sheetRec = assetRegistry.inspectorSheet;
         var hasSheet = Boolean(sheetRec && sheetRec.status === 'loaded' && sheetRec.img && sheetRec.img.naturalWidth > 0);
         var badgeTopY;
@@ -1868,18 +2207,9 @@
           var sdy = Math.round(cy - drawSize * 0.78);
           badgeTopY = sdy;
 
-          var faceDir = (state.phase === 'warn' || state.phase === 'danger' || state.phase === 'awaken')
-            ? 'down'
-            : (patrolDir || 'down');
-          var row = SPRITE_ROW[faceDir] !== undefined ? SPRITE_ROW[faceDir] : SPRITE_ROW.down;
+          /* 시야 방향(down/up/left/right)에 맞는 행의 대기(0번) 프레임 출력 */
+          var row = SPRITE_ROW[ins.dir] !== undefined ? SPRITE_ROW[ins.dir] : SPRITE_ROW.down;
           var col = 0;
-          if (state.phase === 'danger') {
-            col = [0, 1, 0, 3][Math.floor(state.elapsedSec * INSPECTOR_WALK_FPS + slotIndex) % 4];
-          } else if (state.phase === 'safe' && isWalking) {
-            col = Math.floor(state.elapsedSec * INSPECTOR_WALK_FPS + slotIndex) % 4;
-          } else {
-            col = 0;
-          }
 
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(
@@ -1904,11 +2234,10 @@
           ctx.fillStyle = 'rgba(30, 27, 36, 0.5)';
           ctx.fillRect(Math.round(cx - spriteSize * 0.3), Math.round(cy + spriteSize * 0.1), Math.round(spriteSize * 0.6), Math.round(spriteSize * 0.14));
 
-          var isScan = state.phase === 'danger';
-          var grid = isScan ? INSPECTOR_SPRITE.scan : INSPECTOR_SPRITE.normal;
+          var grid = ins.state === 'alert' ? INSPECTOR_SPRITE.scan : INSPECTOR_SPRITE.normal;
           var pal = {
             O: '#1e1b24',
-            C: slotIndex === 2 ? '#a5b4fc' : '#2d3036',
+            C: ins.zone === 3 ? '#ff2a6d' : '#2d3036',
             G: '#111318',
             R: '#ff2a6d',
             S: '#f4d3b2',
@@ -1916,20 +2245,11 @@
             D: '#2d3036',
             P: '#05d9e8'
           };
-          var bob = Math.sin(state.elapsedSec * 5 + slotIndex * 2) > 0 ? 0 : -Math.round(px * 0.5);
-          drawPixelGrid(ctx, grid, pal, dx, dy + bob, px);
+          drawPixelGrid(ctx, grid, pal, dx, dy, px);
         }
 
-        /* Overhead status badge */
-        var badgeText = state.phase === 'awaken' ? 'STUN' : state.phase === 'danger' ? 'SCAN!' : state.phase === 'warn' ? '!' : '1020';
-        var badgeColor = state.phase === 'awaken' ? '#c084fc' : state.phase === 'danger' ? '#ff2a6d' : state.phase === 'warn' ? '#e8b84b' : '#f2f2f7';
-        ctx.fillStyle = '#1e1b24';
-        ctx.fillRect(Math.round(cx - 18 * scale), Math.round(badgeTopY - 12 * scale), Math.round(36 * scale), Math.round(12 * scale));
-        ctx.fillStyle = badgeColor;
-        ctx.font = 'bold ' + Math.max(8, Math.round(9 * scale)) + 'px monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badgeText, cx, badgeTopY - 6 * scale);
+        /* Overhead status bubble (Seongsu idle phrase / '!' alert / '?' confused) */
+        drawInspectorBubble(ctx, cx, badgeTopY, scale, viewW, ins);
       }
 
       /* =====================================================================
@@ -2014,6 +2334,7 @@
         var hasAlley = Boolean(alleyRec && alleyRec.status === 'loaded' && alleyRec.img && alleyRec.img.naturalWidth > 0);
         var hasGoal = Boolean(goalRec && goalRec.status === 'loaded' && goalRec.img && goalRec.img.naturalWidth > 0);
 
+        var bgLayout = null;
         if (!hasAlley) {
           renderFallbackAlley(ctx, viewW, viewH, scale, camM);
         } else {
@@ -2038,6 +2359,7 @@
             );
             var goalTopY = Math.round(goalFinalTopY - remainPx);
             var goalBottomY = goalTopY + goalTileH;
+            bgLayout = { alleyImg: alleyImg, goalImg: goalImg, alleyTileH: alleyTileH, goalTopY: goalTopY, goalBottomY: goalBottomY };
 
             var startK = Math.max(0, Math.floor((0 - goalBottomY) / alleyTileH));
             for (var k = startK; ; k++) {
@@ -2060,7 +2382,19 @@
           return Math.round(playerAnchorScreenY - (yM - camM) * pxPerMeterScreen);
         }
 
-        /* 2) Layer 1: Street Obstacles (with Y-depth sort alongside hero) */
+        /* 2) Layer 1: Vision cones flat on street (drawn below characters/obstacles) */
+        var visibleInspectors = [];
+        var coneMargin = Math.round(INSPECTOR_VISION_RANGE * scale) + 60;
+        for (var j = 0; j < state.inspectors.length; j++) {
+          var ins = state.inspectors[j];
+          var insSy = worldToScreenY(ins.yM);
+          if (insSy < -coneMargin || insSy > viewH + coneMargin) continue;
+          var insSx = Math.round(ins.x * scale);
+          visibleInspectors.push({ ins: ins, sx: insSx, sy: insSy });
+          drawInspectorVisionCone(ctx, insSx, insSy, scale, ins);
+        }
+
+        /* 3) Layer 2: Obstacles, Fixed Inspectors, Hero (Y-depth sorted) */
         var drawQueue = [];
         for (var i = 0; i < WORLD_OBSTACLES.length; i++) {
           var obs = WORLD_OBSTACLES[i];
@@ -2069,26 +2403,12 @@
           drawQueue.push({ kind: 'obs', y: obsSy, obs: obs, sx: Math.round(obs.x * scale), sy: obsSy });
         }
 
-        /* 3) Layer 2: Active 1020 Inspectors (1/2/3명 based on distance) */
-        var insCount = getInspectorCount(state.distance);
-        var insSlots = insCount === 1
-          ? [{ x: 270, offY: -125 }]
-          : insCount === 2
-            ? [{ x: 192, offY: -130 }, { x: 348, offY: -115 }]
-            : [{ x: 174, offY: -132 }, { x: 270, offY: -146 }, { x: 366, offY: -122 }];
-
-        for (var j = 0; j < insSlots.length; j++) {
-          var phaseArg = state.elapsedSec * (1.3 + j * 0.35) + j * 1.7;
-          var sway = Math.sin(phaseArg) * 18;
-          var swayVel = Math.cos(phaseArg);
-          var insDir = swayVel > 0.2 ? 'right' : swayVel < -0.2 ? 'left' : 'down';
-          var insWalking = state.mode === 'playing' && Math.abs(swayVel) > 0.2;
-          var insX = Math.max(WALK_MIN_X + 18, Math.min(WALK_MAX_X - 18, insSlots[j].x + sway));
-          var insSy = Math.max(Math.round(115 * scale), Math.round(playerAnchorScreenY + insSlots[j].offY * scale));
-          drawQueue.push({ kind: 'inspector', y: insSy, slot: j + 1, sx: Math.round(insX * scale), sy: insSy, dir: insDir, walking: insWalking });
+        for (var v = 0; v < visibleInspectors.length; v++) {
+          var vi = visibleInspectors[v];
+          if (vi.sy < -80 || vi.sy > viewH + 80) continue;
+          drawQueue.push({ kind: 'inspector', y: vi.sy, ins: vi.ins, sx: vi.sx, sy: vi.sy });
         }
 
-        /* 4) Layer 3: Hero (2등신 SD) */
         var heroSx = Math.round(state.player.x * scale);
         var heroSy = worldToScreenY(state.player.yM);
         drawQueue.push({ kind: 'hero', y: heroSy, sx: heroSx, sy: heroSy });
@@ -2109,9 +2429,31 @@
             var oPal = OBSTACLE_PALETTES[item.obs.type] || OBSTACLE_PALETTES.cone;
             drawPixelGrid(ctx, oGrid, oPal, ox, oy, Math.max(ow, oh) / 16);
           } else if (item.kind === 'inspector') {
-            drawInspectorSprite(ctx, item.sx, item.sy, scale, item.slot, item.dir, item.walking);
+            drawInspectorSprite(ctx, item.sx, item.sy, scale, viewW, item.ins);
           } else if (item.kind === 'hero') {
             drawHeroSprite(ctx, item.sx, item.sy, scale);
+          }
+        }
+
+        /* 4) 전경 가림 처리: 주인공이 전봇대·가로등 뒤(yM > bgc.yM)에 서면 기둥이 캐릭터 앞에 오도록 덮어 그리기 */
+        if (bgLayout) {
+          for (var f = 0; f < state.bgColliders.length; f++) {
+            var fg = state.bgColliders[f];
+            if (!fg.occW || state.player.yM <= fg.yM) continue;
+            var fgImg = fg.src === 'goal' ? bgLayout.goalImg : bgLayout.alleyImg;
+            var fgTileTopY = fg.src === 'goal'
+              ? bgLayout.goalTopY
+              : bgLayout.goalBottomY + fg.tileK * bgLayout.alleyTileH;
+            var fgScreenY = Math.round(fgTileTopY + fg.occY * scale);
+            var fgScreenH = Math.round(fg.occH * scale);
+            if (fgScreenY + fgScreenH < 0 || fgScreenY > viewH) continue;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(
+              fgImg,
+              fg.occX, fg.occY, fg.occW, fg.occH,
+              Math.round(fg.occX * scale), fgScreenY,
+              Math.round(fg.occW * scale), fgScreenH
+            );
           }
         }
 
@@ -2149,15 +2491,37 @@
 
       function collidesObstacle(x, yM) {
         var yPx = yM * BG_SCROLL_PX_PER_METER;
+
+        /* 1) 길거리 장애물 (화분·입간판·라바콘·전봇대) */
         for (var i = 0; i < WORLD_OBSTACLES.length; i++) {
           var obs = WORLD_OBSTACLES[i];
           var obsY = obs.yM * BG_SCROLL_PX_PER_METER;
           var hitX = Math.abs(x - obs.x) < (PLAYER_HALF_W + obs.w * 0.42);
           var hitY = Math.abs(yPx - obsY) < (PLAYER_HALF_H + obs.h * 0.36);
           if (hitX && hitY) {
-            return obs;
+            return { kind: 'obstacle', ref: obs };
           }
         }
+
+        /* 2) 배경 지형지물 (전봇대·가로등·배전함·쓰레기통) */
+        for (var b = 0; b < state.bgColliders.length; b++) {
+          var bgc = state.bgColliders[b];
+          if (Math.abs(x - bgc.x) < (PLAYER_HALF_W + bgc.hw) &&
+              Math.abs(yPx - bgc.yPx) < (PLAYER_HALF_H + bgc.hh)) {
+            return { kind: 'prop', ref: bgc };
+          }
+        }
+
+        /* 3) 고정 검열관 (사람 본체 충돌) */
+        for (var k = 0; k < state.inspectors.length; k++) {
+          var ins = state.inspectors[k];
+          var insY = ins.yM * BG_SCROLL_PX_PER_METER;
+          if (Math.abs(x - ins.x) < (PLAYER_HALF_W + INSPECTOR_HALF_W) &&
+              Math.abs(yPx - insY) < (PLAYER_HALF_H + INSPECTOR_HALF_H)) {
+            return { kind: 'inspector', ref: ins };
+          }
+        }
+
         return null;
       }
 
@@ -2214,16 +2578,18 @@
             p.lastCollision = 'wall-right';
           }
 
-          if (!awaken && collidesObstacle(nextX, p.yM)) {
-            p.lastCollision = 'obstacle';
+          var hitX = collidesObstacle(nextX, p.yM);
+          if (hitX) {
+            p.lastCollision = hitX.kind;
           } else {
             p.x = nextX;
           }
 
-          /* Axis Y movement (up = +meters, down = -meters) + obstacle collision */
+          /* Axis Y movement (up = +meters, down = -meters) + prop/inspector/obstacle collision */
           var nextYM = Math.max(0, Math.min(GOAL_M, p.yM - vec.dy * speedM * dt));
-          if (!awaken && collidesObstacle(p.x, nextYM)) {
-            p.lastCollision = 'obstacle';
+          var hitY = collidesObstacle(p.x, nextYM);
+          if (hitY) {
+            p.lastCollision = hitY.kind;
           } else {
             p.yM = nextYM;
           }
@@ -2290,19 +2656,30 @@
         } else {
           var labelMap = {
             safe: ['SAFE', '4방향 자유 이동'],
-            warn: ['WARN', '검열 임박! 롱패딩 준비'],
-            danger: ['DANGER', state.isHolding ? '롱패딩 지퍼 UP! 당당 은폐' : '지금 롱패딩 숨기 홀드!']
+            warn: ['WARN', '검열관 시야 접근! 롱패딩 준비'],
+            danger: ['DANGER', state.isHolding ? '롱패딩 지퍼 UP! 당당 은폐' : '시야 포착! 지금 롱패딩 숨기 홀드!']
           };
           var info = labelMap[state.phase];
           el.phasePill.textContent = info[0];
           el.phaseMsg.textContent = state.mode === 'start' ? '대기 중' : info[1];
 
-          var remain = Math.max(0, state.phaseDuration - state.phaseElapsed);
-          var pct = state.phaseDuration > 0 ? (state.phaseElapsed / state.phaseDuration) * 100 : 0;
-          el.scanLabel.textContent =
-            state.phase === 'danger' ? 'SCAN CHECK IN' : 'NEXT PHASE IN';
-          el.scanTime.textContent = remain.toFixed(1) + 's';
-          el.scanFill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + '%';
+          if (state.phase === 'danger' && state.maxAlertRatio > 0) {
+            el.scanLabel.textContent = 'CAUGHT IN';
+            el.scanTime.textContent = state.maxAlertRemain.toFixed(1) + 's';
+            el.scanFill.style.width = Math.max(0, Math.min(100, state.maxAlertRatio * 100)).toFixed(1) + '%';
+          } else if (state.isHolding && state.maxHideRatio > 0) {
+            el.scanLabel.textContent = 'HIDE PASS';
+            el.scanTime.textContent = state.maxHideRemain.toFixed(1) + 's';
+            el.scanFill.style.width = Math.max(0, Math.min(100, state.maxHideRatio * 100)).toFixed(1) + '%';
+          } else if (state.phase === 'warn') {
+            el.scanLabel.textContent = 'VISION NEAR';
+            el.scanTime.textContent = '주의';
+            el.scanFill.style.width = '50%';
+          } else {
+            el.scanLabel.textContent = 'ZONE ' + getInspectorCount(state.distance) + ' / 3';
+            el.scanTime.textContent = state.inspectors.length + '명 배치';
+            el.scanFill.style.width = '0%';
+          }
         }
       }
 
@@ -2420,8 +2797,8 @@
         resetInputs();
         state.mode = 'choice';
         state.phase = 'safe';
-        state.phaseElapsed = 0;
-        state.phaseDuration = getSafeDuration();
+        state.maxAlertRatio = 0;
+        state.maxHideRatio = 0;
         sfx.pass();
 
         var options = pickThreeItems();
@@ -2494,40 +2871,171 @@
         render();
       }
 
-      function advancePhase(dt) {
+      function updateInspectorsAndDetection(dt) {
+        var prevPhase = state.phase;
+
+        /* 1) 각성 상태 카운트다운 (모든 검열관 STUN) */
         if (state.phase === 'awaken') {
           state.awakenRemain -= dt;
+          for (var a = 0; a < state.inspectors.length; a++) {
+            var aIns = state.inspectors[a];
+            aIns.alertTimer = 0;
+            aIns.hidePassTimer = 0;
+            aIns.wasHiddenInCone = false;
+            aIns.state = 'idle';
+          }
           if (state.awakenRemain <= 0) {
             state.awakenRemain = 0;
             state.aggro = 0;
             state.phase = 'safe';
-            state.phaseElapsed = 0;
-            state.phaseDuration = getSafeDuration();
             setLog('각성 종료. 어그로 초기화, 다시 주행하세요.');
           }
           return;
         }
 
-        state.phaseElapsed += dt;
-        if (state.phaseElapsed < state.phaseDuration) return;
+        var px = state.player.x;
+        var pyPx = state.player.yM * BG_SCROLL_PX_PER_METER;
+        var anyAlert = false;
+        var anyWarn = false;
+        var maxAlert = 0;
+        var maxHide = 0;
+        var triggeredPass = false;
 
-        if (state.phase === 'safe') {
-          state.phase = 'warn';
-          state.phaseElapsed = 0;
-          state.phaseDuration = PHASE_DURATIONS.warn;
-          sfx.warn();
-          setLog('WARN! 검열관 시선 집중! 롱패딩 숨기 준비.');
-        } else if (state.phase === 'warn') {
-          state.phase = 'danger';
-          state.phaseElapsed = 0;
-          state.phaseDuration = PHASE_DURATIONS.danger;
-          sfx.danger();
-          setLog('DANGER! 지금 Space 또는 롱패딩 숨기를 홀드하세요!');
-        } else if (state.phase === 'danger') {
-          if (state.isHolding) {
-            openChoiceModal();
+        for (var i = 0; i < state.inspectors.length; i++) {
+          var ins = state.inspectors[i];
+
+          /* 대기 문구 랜덤 로테이션 */
+          ins.phraseTimer -= dt;
+          if (ins.phraseTimer <= 0) {
+            ins.phrase = pickRandomPhrase(ins.phrase);
+            ins.phraseTimer = INSPECTOR_PHRASE_INTERVAL + Math.random() * 2.5;
+          }
+
+          /* 고정 위치에서 시야 각도 부드럽게 왕복 회전 */
+          var sweepAngle = normalizeAngle(
+            ins.baseAngle + Math.sin(state.elapsedSec * ins.rotSpeed + ins.phaseOffset) * ins.sweepHalfRad * ins.sweepSign
+          );
+
+          if (ins.passImmunity > 0) {
+            ins.passImmunity = Math.max(0, ins.passImmunity - dt);
+            ins.currentAngle = lerpAngle(ins.currentAngle, sweepAngle, dt * 5.5);
+            ins.dir = angleToDir(ins.currentAngle);
+            ins.alertTimer = 0;
+            ins.hidePassTimer = 0;
+            if (ins.confusedTimer > 0) {
+              ins.confusedTimer = Math.max(0, ins.confusedTimer - dt);
+              ins.state = ins.confusedTimer > 0 ? 'confused' : 'idle';
+            } else {
+              ins.state = 'idle';
+            }
+            continue;
+          }
+
+          var insYPx = ins.yM * BG_SCROLL_PX_PER_METER;
+          var dx = px - ins.x;
+          var dy = -(pyPx - insYPx); // 위쪽(+yM)이 화면 음수 Y
+          var distPx = Math.sqrt(dx * dx + dy * dy);
+          var toPlayer = Math.atan2(dy, dx);
+
+          /* 현재 시야 각도(ins.currentAngle) 기준으로 판정해 시야가 갑자기 튀지 않도록 유지 */
+          var angDiff = Math.abs(normalizeAngle(toPlayer - ins.currentAngle));
+          var inCone = distPx <= ins.visionRange && angDiff <= ins.visionHalfRad;
+          var nearCone = distPx <= ins.visionRange * 1.25 && angDiff <= ins.visionHalfRad * 1.55;
+
+          if (inCone) {
+            if (state.isHolding) {
+              /* 롱패딩 숨기: 적발 방지 + '?' 표시 + 일정 시간 버티면 검열 통과(#choiceModal) */
+              ins.alertTimer = 0;
+              ins.state = 'confused';
+              ins.confusedTimer = INSPECTOR_CONFUSED_DURATION;
+              ins.currentAngle = lerpAngle(ins.currentAngle, sweepAngle, dt * 5.5);
+              ins.dir = angleToDir(ins.currentAngle);
+              ins.wasHiddenInCone = true;
+
+              if (!ins.rewarded) {
+                ins.hidePassTimer += dt;
+                if (ins.hidePassTimer > maxHide) maxHide = ins.hidePassTimer;
+                if (ins.hidePassTimer >= INSPECTOR_HIDE_PASS_TIME) {
+                  ins.rewarded = true;
+                  ins.passImmunity = 2.2;
+                  ins.hidePassTimer = 0;
+                  ins.wasHiddenInCone = false;
+                  triggeredPass = true;
+                }
+              }
+            } else {
+              /* 시야 내 미은폐: '!' 포착 -> 시선이 튀지 않게 부드럽게 플레이어 쪽으로 추적 */
+              ins.state = 'alert';
+              ins.confusedTimer = 0;
+              ins.hidePassTimer = 0;
+              ins.wasHiddenInCone = false;
+              ins.currentAngle = lerpAngle(ins.currentAngle, toPlayer, dt * 7.5);
+              ins.dir = angleToDir(ins.currentAngle);
+              ins.alertTimer += dt;
+              anyAlert = true;
+              if (ins.alertTimer > maxAlert) maxAlert = ins.alertTimer;
+
+              if (ins.alertTimer >= INSPECTOR_DETECT_GRACE) {
+                finishGame('caught');
+                return;
+              }
+            }
           } else {
-            finishGame('caught');
+            /* 시야 밖: 원래 회전 각도로 부드럽게 복귀 */
+            ins.currentAngle = lerpAngle(ins.currentAngle, sweepAngle, dt * 5.5);
+            ins.dir = angleToDir(ins.currentAngle);
+
+            if (ins.wasHiddenInCone && !ins.rewarded && ins.hidePassTimer >= 0.25) {
+              ins.rewarded = true;
+              ins.passImmunity = 2.2;
+              ins.hidePassTimer = 0;
+              ins.wasHiddenInCone = false;
+              ins.state = 'confused';
+              ins.confusedTimer = INSPECTOR_CONFUSED_DURATION;
+              triggeredPass = true;
+            } else if (ins.state === 'alert') {
+              ins.alertTimer = 0;
+              ins.state = 'confused';
+              ins.confusedTimer = INSPECTOR_CONFUSED_DURATION;
+            } else {
+              ins.alertTimer = 0;
+              ins.hidePassTimer = 0;
+              ins.wasHiddenInCone = false;
+              if (ins.confusedTimer > 0) {
+                ins.confusedTimer = Math.max(0, ins.confusedTimer - dt);
+                ins.state = ins.confusedTimer > 0 ? 'confused' : 'idle';
+              } else {
+                ins.state = 'idle';
+              }
+            }
+
+            if (nearCone) {
+              anyWarn = true;
+            }
+          }
+        }
+
+        state.maxAlertRatio = maxAlert / INSPECTOR_DETECT_GRACE;
+        state.maxAlertRemain = Math.max(0, INSPECTOR_DETECT_GRACE - maxAlert);
+        state.maxHideRatio = maxHide / INSPECTOR_HIDE_PASS_TIME;
+        state.maxHideRemain = Math.max(0, INSPECTOR_HIDE_PASS_TIME - maxHide);
+
+        if (triggeredPass) {
+          openChoiceModal();
+          return;
+        }
+
+        var nextPhase = anyAlert ? 'danger' : anyWarn ? 'warn' : 'safe';
+        if (nextPhase !== prevPhase) {
+          state.phase = nextPhase;
+          if (nextPhase === 'danger') {
+            sfx.danger();
+            setLog('DANGER! 검열관 시야 포착! 지금 Space 또는 롱패딩 숨기를 홀드하세요!');
+          } else if (nextPhase === 'warn') {
+            sfx.warn();
+            setLog('WARN! 검열관 시야가 다가옵니다. 회피하거나 롱패딩 숨기 준비!');
+          } else if (prevPhase === 'danger' || prevPhase === 'warn') {
+            setLog('시야를 벗어났습니다. 팝업스토어까지 계속 전진하세요.');
           }
         }
       }
@@ -2543,7 +3051,7 @@
           state.elapsedSec += dt;
           updatePlayerAndCamera(dt);
           if (state.mode === 'playing') {
-            advancePhase(dt);
+            updateInspectorsAndDetection(dt);
           }
           if (state.mode === 'playing') {
             render();
@@ -2585,6 +3093,12 @@
         state.equipped = [];
         state.equippedSlots = { hat: null, top: null, shoes: null };
         state.lastInspectorCount = 1;
+        state.bgColliders = buildBgColliders();
+        state.inspectors = generateWorldInspectors();
+        state.maxAlertRatio = 0;
+        state.maxAlertRemain = 0;
+        state.maxHideRatio = 0;
+        state.maxHideRemain = 0;
         state.player.x = 270;
         state.player.yM = 0;
         state.player.dir = 'up';
@@ -2748,6 +3262,8 @@
       });
 
       /* Initial Render */
+      state.bgColliders = buildBgColliders();
+      state.inspectors = generateWorldInspectors();
       initAssets();
       updateSoundUI();
       updateRecordsUI();
